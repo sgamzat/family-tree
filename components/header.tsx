@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { VillageHeader } from "@/components/village-header";
 import { AccountMenu } from "@/components/account-menu";
 import { BottomNav } from "@/components/bottom-nav";
 import { HeaderNav } from "@/components/header-nav";
@@ -19,19 +20,11 @@ function Logo({ href }: { href: string }) {
 
 /**
  * Шапка: слева название, разделы (не больше трёх), справа — одна кнопка
- * аккаунта. На телефоне разделы уходят в нижнюю панель. Без входа — только название.
+ * аккаунта. На телефоне разделы уходят в нижнюю панель. Для гостей — публичная навигация.
  */
 export async function Header() {
   const user = await currentUser();
-  if (!user) {
-    return (
-      <header className="site-header">
-        <div className="site-header-inner">
-          <Logo href="/login" />
-        </div>
-      </header>
-    );
-  }
+  if (!user) return <VillageHeader />;
 
   const personId = user.personId;
   const pending = isKeeper(user.role) ? await countPendingRequests() : 0;
@@ -44,7 +37,7 @@ export async function Header() {
           <HeaderSearch />
           <HeaderNav personId={personId} loggedIn />
           <div className="site-header-end">
-            <Link href="/#find" className="site-search-icon" aria-label="Поиск человека">
+            <Link href="/family#find" className="site-search-icon" aria-label="Поиск человека">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7" />
                 <path d="M20 20l-3.5-3.5" />

@@ -103,12 +103,13 @@ export function AccountMenu({
             <p className="account-name">{name}</p>
             <p className="account-role">{ROLE_LABEL[role]}</p>
           </div>
+          {personId && <Link role="menuitem" href="/family" className="account-item">Моя семья</Link>}
           {personId ? (
             <Link role="menuitem" href={`/people/${personId}`} className="account-item">
               Моя карточка
             </Link>
           ) : (
-            <Link role="menuitem" href="/" className="account-item">
+            <Link role="menuitem" href="/family" className="account-item">
               Найти себя в древе
             </Link>
           )}

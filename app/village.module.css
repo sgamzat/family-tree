@@ -1,0 +1,141 @@
+:global(body):has(.page), :global(body):has(.header) {
+  background: #fcfaf5;
+}
+:global(.page-main):has(.page) {
+  padding: 0;
+  max-width: none;
+  overflow-x: clip;
+}
+.header, .page {
+  --forest: #133815;
+  color: var(--forest);
+  font-family: Georgia, "Times New Roman", serif;
+  width: min(92.6%, 1440px);
+  margin: 0 auto;
+}
+.header {
+  position: relative;
+  z-index: 4;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1fr auto 1fr;
+  padding-block: max(14px, env(safe-area-inset-top)) 12px;
+  font-size: clamp(18px, 1.8vw, 27px);
+}
+.brand, .links, .actions, .tree {
+  display: flex;
+  align-items: center;
+}
+.brand {
+  font-size: clamp(29px, 3vw, 46px);
+  line-height: 1;
+  gap: .45em;
+  justify-self: start;
+}
+.brand svg {
+  width: 1.8em;
+  height: 1em;
+  padding-right: .4em;
+  border-right: 1px solid #80937a;
+}
+.links {
+  gap: 5vw;
+  grid-column: 2;
+  grid-row: 1;
+}
+.links a { padding-block: 7px; border-bottom: 2px solid transparent; }
+.links a[aria-current], .links a:hover { border-color: currentColor; }
+.login {
+  grid-column: 3;
+  justify-self: end;
+  border: 1.5px solid;
+  border-radius: 5px;
+  padding: .15em 1.25em;
+}
+.login:hover { background: #e8eee1; }
+.toggle { display: none; }
+.hero {
+  position: relative;
+  isolation: isolate;
+  padding: 5.3% 0 5%;
+}
+.mountains {
+  position: absolute;
+  z-index: -1;
+  right: -5%;
+  top: 4%;
+  width: 68%;
+  height: 95%;
+  background: url("/kamasha-mountains.png") center / cover no-repeat;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(90deg, transparent, black 32%),linear-gradient(transparent,black 13% 82%,transparent);
+  mask-composite: intersect;
+}
+.page h1, .page h2 { font-family: inherit; line-height: 1.04; }
+.lak { font-size: min(3.2vw, 49px); letter-spacing: .24em; line-height: 1.15; }
+.page h1 { font-size: min(11.9vw, 185px); letter-spacing: -.035em; }
+.page em { display: block; font-size: .45em; letter-spacing: normal; }
+.lead, .notes p {
+  color: #141f13;
+  line-height: 1.2;
+  font-size: clamp(20px, 2.12vw, 33px);
+  text-wrap: pretty;
+}
+.lead { max-width: 17.8em; margin: 1.15em 0 1.4em; }
+.actions { gap: 1.6em; font-size: clamp(18px, 2vw, 31px); }
+.tree {
+  justify-content: center;
+  padding: .34em 1.13em;
+  min-height: 48px;
+  border-radius: 6px;
+  color: #fffdf6;
+  gap: .62em;
+  background: #173d17;
+}
+.tree svg { width: 1.12em; height: 1.12em; }
+.tree:hover { background: #27552b; }
+.history { border-bottom: 1px solid; }
+.history:hover { color: #507044; }
+.notes {
+  border-top: 1px solid #6f866a;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6%;
+  padding: 3% .8% 5%;
+}
+.notes h2 { font-size: min(4.5vw, 70px); margin-bottom: .23em; }
+.notes section { scroll-margin-top: 6rem; }
+@media (max-width: 800px) {
+  .header, .page { width: 89.5%; }
+  .header { display: flex; gap: 14px; }
+  .brand { margin-right: auto; font-size: clamp(22px,6.6vw,33px); }
+  .login { padding: .25em .8em; }
+  .toggle { display: grid; place-items: center; min-height: 44px; min-width: 36px; }
+  .links { display: none; }
+  .links[data-open="true"] {
+    display: grid;
+    gap: 4px;
+    position: absolute;
+    inset: 100% 0 auto;
+    background: #fcfaf5;
+    padding: 12px 20px;
+    box-shadow: 0 10px 24px #243d2321;
+  }
+  .hero { padding: 7% 0 9%; }
+  .lak { font-size: clamp(21px,6.6vw,34px); }
+  .page h1 { font-size: min(21vw,128px); }
+  .page em { font-size: .48em; }
+  .mountains {
+    position: static;
+    width: 112%;
+    height: min(64vw, 360px);
+    margin: .5em -6% 1.4em;
+    mask-image: linear-gradient(transparent, black 15% 80%, transparent);
+  }
+  .lead, .notes p { font-size: clamp(19px,5.25vw,25px); }
+  .lead { max-width: none; margin: 0 0 1.2em; }
+  .actions { display: grid; gap: .65em; font-size: clamp(21px,5.6vw,26px); }
+  .history { justify-self: start; }
+  .notes { grid-template-columns: 1fr; gap: 2rem; padding: 7% 0 12%; }
+  .notes h2 { font-size: clamp(35px,10vw,52px); }
+}

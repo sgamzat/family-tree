@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 /** Нижняя панель на телефоне: главные разделы под большим пальцем. */
 export function BottomNav({ personId, loggedIn }: { personId: string | null; loggedIn: boolean }) {
   const pathname = usePathname();
-  const myHref = personId ? `/people/${personId}` : loggedIn ? "/" : "/login";
+  const myHref = personId ? `/people/${personId}` : loggedIn ? "/family" : "/login";
   const items = [
     {
       href: "/",
