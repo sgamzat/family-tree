@@ -25,7 +25,8 @@ import {
 import {
   TREE_VIEWS,
   DEPTHS,
-  visiblePeople,
+  generationOptions,
+  generationSteps,
   tukhumPeople,
   type TreeView,
 } from "@/lib/tree-views";
@@ -194,10 +195,18 @@ export function TreeWorkspace({
     [kinLine],
   );
   // Временно показываем весь путь, даже если он выходит за границу поколений.
-  const filtered = useMemo(
-    () => visiblePeople(indexed, personId, view, depth, tukhum.people),
-    [indexed, personId, view, depth, tukhum],
+  const options = useMemo(
+    () => generationOptions(indexed, personId, view, tukhum.people),
+    [indexed, personId, view, tukhum],
   );
+  const steps = generationSteps(options, depth);
+  const filtered = view === "village" ? graph.people : steps.current.people;
+  function chooseDepth(value: typeof DEPTHS[number]) {
+    if (view === "village") changeView("close");
+    setDepth(value);
+  }
+  const canExpand = view !== "village" && Boolean(steps.next);
+  const limitHint = view === "tukhum" ? "Весь тухум" : "Все родные";
   const viewPeople = useMemo(() => {
     if (!kinRoute) return filtered;
     const people = new Map(filtered.map(person => [person.id, person]));
@@ -575,7 +584,7 @@ export function TreeWorkspace({
                 const value = DEPTHS.find(d => String(d) === event.target.value);
                 if (value) setDepth(value);
               }}>
-                {DEPTHS.filter(d => d !== 1 && d !== 2).map(d => <option key={d} value={d}>{d === "all" ? "Все" : "↑ " + d + "  ↓ " + d}</option>)}
+                {options.map(({ depth: d, people }) => <option key={d} value={d}>{d === "all" ? "Все" : "↑ " + d + "  ↓ " + d} · {people.length} чел.</option>)}
               </select>
             </label>
           )}
@@ -652,17 +661,20 @@ export function TreeWorkspace({
             ) : (
               <div className="dock-controls" key="depth">
                 <button type="button" aria-label="Меньше поколений"
-                  disabled={view !== "village" && depth === 3}
+                  disabled={view !== "village" && !steps.previous}
                   onClick={() => {
-                    if (view === "village") { changeView("all"); setDepth("all"); }
-                    else setDepth(depth === "all" ? 5 : depth === 5 ? 4 : 3);
+                    if (view === "village") chooseDepth(3);
+                    else if (steps.previous) chooseDepth(steps.previous.depth);
                   }}>−</button>
                 <button type="button" aria-haspopup="dialog" onClick={() => settings.current?.showModal()}>
-                  <span aria-live="polite">{view === "village" ? "Всё село" : depth === "all" ? "Все поколения" :
-                    depth + (depth === 5 ? " поколений" : " поколения")}</span> ⌄
+                  <span aria-live="polite">
+                    {view === "village" ? "Всё село" : depth === "all" ? "Все поколения" :
+                      depth + (depth === 5 ? " поколений" : " поколения")} ⌄
+                    <small>{!canExpand && view !== "village" ? limitHint + " · " : ""}{filtered.length} чел.</small>
+                  </span>
                 </button>
-                <button type="button" aria-label="Больше поколений" disabled={view === "village" || depth === "all"}
-                  onClick={() => setDepth(depth === 3 ? 4 : depth === 4 ? 5 : "all")}>+</button>
+                <button type="button" aria-label="Больше поколений" disabled={!canExpand}
+                  onClick={() => { if (steps.next) chooseDepth(steps.next.depth); }}>+</button>
                 <button type="button" aria-label="Вписать древо в экран" onClick={() => fitRef.current?.()}>
                   <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                     <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
@@ -674,10 +686,13 @@ export function TreeWorkspace({
               <form method="dialog">
                 <h2>Что показать</h2>
                 <p>Поколения считаются вверх и вниз от выбранного человека.</p>
-                {([3, 4, 5, "all"] as const).map(d => (
+                {(view === "close" || view === "village") && (
+                  <p>С 4 поколений добавляются боковые ветви. Для них считаем шаги между людьми, включая браки.</p>
+                )}
+                {options.map(({ depth: d, people }) => (
                   <button key={d} aria-pressed={view !== "village" && depth === d}
-                    onClick={() => { if (view === "village") changeView("all"); setDepth(d); }}>
-                    {d === "all" ? "Все поколения" : d + (d === 5 ? " поколений" : " поколения")}
+                    onClick={() => chooseDepth(d)}>
+                    {d === "all" ? "Все поколения" : d + (d === 5 ? " поколений" : " поколения")} · {people.length} чел.
                   </button>
                 ))}
                 <button aria-pressed={view === "village"} onClick={() => changeView("village")}>Всё село · {graph.people.length} чел.</button>

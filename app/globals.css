@@ -3234,3 +3234,15 @@ body:has(.echo-page) .page-main {
   .dock-controls, .dock-person { animation: dock-enter .18s ease-out; }
   @keyframes dock-enter { from { opacity: .4; transform: translateY(6px); } }
 }
+
+.dock-controls small {
+  display: block;
+  font-size: .73rem;
+  font-weight: 500;
+  color: var(--muted);
+  line-height: 1.25;
+}
+
+.tree-world .tree-node-name { font-size: var(--tree-name-size, 15px); }
+.tree-map.no-years .tree-node { align-items: center; padding-inline: 3px; }
+.tree-map.no-years .tree-node-name { line-height: 1.1; }

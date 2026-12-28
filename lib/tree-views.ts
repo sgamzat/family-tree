@@ -11,8 +11,8 @@ export const TREE_VIEWS: ReadonlyArray<{ value: TreeView; label: string }> = [
   { value: "village", label: "Всё село" },
 ];
 
-export const DEPTHS = [1, 2, 3, 4, 5, "all"] as const;
-export type Depth = (typeof DEPTHS)[number];
+export const DEPTHS = [3, 4, 5, "all"] as const;
+export type Depth = 1 | 2 | (typeof DEPTHS)[number];
 
 function people(graph: IndexedGraph, ids: Iterable<string>): PersonDTO[] {
   const out: PersonDTO[] = [];
@@ -83,12 +83,12 @@ export function closePeople(graph: IndexedGraph, personId: string, depth: Depth 
  * «Все родные»: все, до кого от человека можно дойти по любой цепочке —
  * через родителей, детей и браки, в том числе через кого-то.
  */
-export function allRelatives(graph: IndexedGraph, personId: string): PersonDTO[] {
+export function allRelatives(graph: IndexedGraph, personId: string, maxSteps = Infinity): PersonDTO[] {
   if (!graph.byId.has(personId)) return [];
   const seen = new Set<string>([personId]);
-  const queue = [personId];
-  for (let i = 0; i < queue.length; i += 1) {
-    const id = queue[i];
+  const queue: Array<[string, number]> = [[personId, 0]];
+  for (const [id, steps] of queue) {
+    if (steps >= maxSteps) break;
     for (const next of [
       ...(graph.parentsOf.get(id) ?? []),
       ...(graph.childrenOf.get(id) ?? []),
@@ -96,7 +96,7 @@ export function allRelatives(graph: IndexedGraph, personId: string): PersonDTO[]
     ]) {
       if (seen.has(next) || !graph.byId.has(next)) continue;
       seen.add(next);
-      queue.push(next);
+      queue.push([next, steps + 1]);
     }
   }
   return people(graph, seen);
@@ -163,7 +163,17 @@ export function visiblePeople(
   clan?: PersonDTO[],
 ): PersonDTO[] {
   if (view === "village") return [...graph.byId.values()];
-  if (view === "close") return closePeople(graph, focus, depth);
+  if (view === "close") {
+    if (depth === "all") return allRelatives(graph, focus);
+    const direct = closePeople(graph, focus, depth);
+    if (depth <= 3) return direct;
+
+    // Боковые ветви расширяем по кратчайшему пути. Каждая связь, включая
+    // брак, стоит один шаг, чтобы не раскрыть всё село через цепочку браков.
+    const shown = new Map(direct.map(person => [person.id, person]));
+    for (const person of allRelatives(graph, focus, depth)) shown.set(person.id, person);
+    return [...shown.values()];
+  }
   const scope = view === "tukhum" ? (clan ?? tukhumPeople(graph, focus).people) : null;
   if (depth === "all") return scope ?? allRelatives(graph, focus);
 
@@ -186,4 +196,24 @@ export function visiblePeople(
     for (const spouse of graph.spousesOf.get(id) ?? []) visit(spouse, level);
   }
   return scope ? scope.filter(person => reached.has(person.id)) : people(graph, reached.keys());
+}
+
+/** Внутри одной ветви каждая следующая глубина включает предыдущую. */
+export function generationOptions(graph: IndexedGraph, focus: string, view: TreeView, clan?: PersonDTO[]) {
+  const branch = view === "village" ? "close" : view;
+  return DEPTHS.map(depth => ({
+    depth,
+    people: visiblePeople(graph, focus, branch, depth, clan),
+  }));
+}
+
+export function generationSteps(options: ReturnType<typeof generationOptions>, depth: Depth) {
+  const current = options.find(option => option.depth === depth) ?? options[0];
+  const smaller = options.filter(option => option.people.length < current.people.length);
+  const last = smaller.at(-1);
+  return {
+    current,
+    previous: last && smaller.find(option => option.people.length === last.people.length),
+    next: options.find(option => option.people.length > current.people.length),
+  };
 }

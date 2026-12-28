@@ -10,6 +10,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { indexGraph, type IndexedGraph, type KinGraph } from "@/lib/graph";
@@ -23,17 +24,18 @@ import {
   type RouteStep,
   type TreeLayout,
 } from "@/lib/tree-layout";
+import { centeredCamera, rebaseCamera, type Camera as View } from "@/lib/tree-camera";
 import { allRelatives, closePeople } from "@/lib/tree-views";
 
 const K_MIN = 0.06;
 const K_MAX = 1.6;
 /** Мельче этого имена в карточках не читаются — прячем, остаются цветные прямоугольники. */
-const K_NAMES = 0.55;
+const K_NAMES = 0.24;
 /** Годы рождения — только на крупных карточках. */
 const K_YEARS = 0.85;
 const FLAG_H = 22;
 
-type View = { k: number; ox: number; oy: number };
+
 
 function clamp(value: number): number {
   return Math.min(K_MAX, Math.max(K_MIN, value));
@@ -99,7 +101,12 @@ export function TreeMap({
   onAskKinship,
 }: TreeMapProps) {
   const router = useRouter();
-  const world = useRef<HTMLDivElement>(null);
+  const animation = useRef<number | null>(null);
+  const stopMotion = useCallback(() => {
+    if (animation.current !== null) cancelAnimationFrame(animation.current);
+    animation.current = null;
+  }, []);
+  useLayoutEffect(() => stopMotion, [stopMotion]);
   const { getZoom, saveZoom, takeOrigin } = navigation ?? {};
   const frameRef = useRef<HTMLDivElement>(null);
   const layout = useMemo(() => layoutTree(people, graph, focusId), [people, graph, focusId]);
@@ -113,9 +120,31 @@ export function TreeMap({
 
   const [view, setView] = useState<View>({ k: 1, ox: 0, oy: 0 });
   const viewRef = useRef(view);
-  useEffect(() => {
-    viewRef.current = view;
-  }, [view]);
+  const moveTo = useCallback((target: View, start?: View) => {
+    stopMotion();
+    function draw(value: View) {
+      viewRef.current = value;
+      setView(value);
+    }
+    if (!start || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      draw(target);
+      return;
+    }
+    const began = performance.now();
+    function tick(now: number) {
+      const t = Math.min(1, Math.max(0, (now - began) / 340));
+      const progress = 1 - (1 - t) ** 3;
+      draw({
+        k: startView.k + (target.k - startView.k) * progress,
+        ox: startView.ox + (target.ox - startView.ox) * progress,
+        oy: startView.oy + (target.oy - startView.oy) * progress,
+      });
+      animation.current = t < 1 ? requestAnimationFrame(tick) : null;
+    }
+    const startView = start;
+    draw(start);
+    animation.current = requestAnimationFrame(tick);
+  }, [stopMotion]);
   const [size, setSize] = useState({ w: 0, h: 0 });
   useEffect(() => {
     if (!path && size.w && size.h) saveZoom?.(view.k);
@@ -142,13 +171,13 @@ export function TreeMap({
       const frame = frameRef.current;
       if (!box || !frame) return;
       const nk = clamp(k ?? viewRef.current.k);
-      setView({
+      moveTo({
         k: nk,
         ox: frame.clientWidth / 2 - (box.x + BOX_W / 2) * nk,
         oy: frame.clientHeight / 2 - (box.y + BOX_H / 2) * nk,
-      });
+      }, viewRef.current);
     },
-    [boxById],
+    [boxById, moveTo],
   );
 
   const fitBox = useCallback((x0: number, y0: number, x1: number, y1: number, pad: number) => {
@@ -157,12 +186,12 @@ export function TreeMap({
     const w = frame.clientWidth;
     const h = frame.clientHeight;
     const nk = clamp(Math.min(1, (w - pad * 2) / (x1 - x0), (h - pad * 2) / (y1 - y0)));
-    setView({
+    moveTo({
       k: nk,
       ox: (w - (x1 - x0) * nk) / 2 - x0 * nk,
       oy: (h - (y1 - y0) * nk) / 2 - y0 * nk,
-    });
-  }, []);
+    }, viewRef.current);
+  }, [moveTo]);
 
   const fitAll = useCallback(() => {
     fitBox(0, 0, layout.width, layout.height, 12);
@@ -185,32 +214,38 @@ export function TreeMap({
     );
   }, [boxById, fitBox, path]);
 
-  // При смене центра или размера окна заново измеряем видимую область.
+  const lastFrame = useRef<{ layout: TreeLayout; center: { x: number; y: number } } | null>(null);
   useLayoutEffect(() => {
     const frame = frameRef.current;
-    if (!frame) return;
-    const observer = new ResizeObserver(() => {
-      const w = frame.clientWidth;
-      const h = frame.clientHeight;
-      if (!w || !h) return;
+    const box = boxById.get(focusId);
+    if (!frame || !box) return;
+    const center = { x: box.x + BOX_W / 2, y: box.y + BOX_H / 2 };
+    let width = 0, height = 0;
+    const measure = () => {
+      const w = frame.clientWidth, h = frame.clientHeight;
+      if (!w || !h || (w === width && h === height)) return;
+      width = w;
+      height = h;
       setSize({ w, h });
-      centerOn(focusId, getZoom?.() ?? viewRef.current.k);
-    });
+      const previous = lastFrame.current;
+      lastFrame.current = { layout, center };
+      if (pathD) return;
+      const origin = takeOrigin?.(focusId);
+      const current = viewRef.current;
+      const k = previous ? current.k : getZoom?.() ?? 1;
+      const target = previous && layout !== previous.layout
+        ? centeredCamera({ width: w, height: h }, layout, center, K_MIN)
+        : { k, ox: w / 2 - center.x * k, oy: h / 2 - center.y * k };
+      const start = origin
+        ? { k, ox: target.ox + origin.x, oy: target.oy + origin.y }
+        : previous ? rebaseCamera(current, previous.center, center) : undefined;
+      moveTo(target, start);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(frame);
     return () => observer.disconnect();
-  }, [centerOn, focusId, getZoom]);
-
-  useLayoutEffect(() => {
-    if (!world.current || !size.w || !size.h) return;
-    const point = takeOrigin?.(focusId);
-    if (!point) return;
-    const { x, y } = point;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    world.current.animate(
-      [{ translate: x + "px " + y + "px" }, { translate: "0px 0px" }],
-      { duration: 340, easing: "ease-out" },
-    );
-  }, [takeOrigin, focusId, size.w, size.h]);
+  }, [boxById, layout, focusId, getZoom, takeOrigin, moveTo, pathD]);
 
   // Новый путь родства — показываем его целиком.
   useEffect(() => {
@@ -245,6 +280,7 @@ export function TreeMap({
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if ((event.target as HTMLElement).closest("[data-map-ui]")) return;
+    stopMotion();
     if (pointers.current.size === 0) {
       suppressClick.current = false;
       gesture.current = null;
@@ -274,7 +310,7 @@ export function TreeMap({
     }
     const ax = g.x - rect.left;
     const ay = g.y - rect.top;
-    setView({
+    moveTo({
       k,
       ox: ax - (ax - g.start.ox) * (k / g.start.k) + (cx - g.x),
       oy: ay - (ay - g.start.oy) * (k / g.start.k) + (cy - g.y),
@@ -299,7 +335,7 @@ export function TreeMap({
       const my = event.clientY - rect.top;
       const current = viewRef.current;
       const k = clamp(current.k * Math.exp(-event.deltaY * 0.0015));
-      setView({
+      moveTo({
         k,
         ox: mx - (mx - current.ox) * (k / current.k),
         oy: my - (my - current.oy) * (k / current.k),
@@ -307,14 +343,14 @@ export function TreeMap({
     };
     frame.addEventListener("wheel", onWheel, { passive: false });
     return () => frame.removeEventListener("wheel", onWheel);
-  }, []);
+  }, [moveTo]);
 
   const zoomBy = (factor: number) => {
     const current = viewRef.current;
     const k = clamp(current.k * factor);
     const mx = size.w / 2;
     const my = size.h / 2;
-    setView({
+    moveTo({
       k,
       ox: mx - (mx - current.ox) * (k / current.k),
       oy: my - (my - current.oy) * (k / current.k),
@@ -454,7 +490,7 @@ export function TreeMap({
       const y = box.y * view.k + view.oy;
       if (x < -80 || x > size.w + 80 || y < -40 || y > size.h + 40) continue;
       const text = item.kind === "me" ? `${box.person.firstName} · вы` : box.person.firstName;
-      const width = text.length * 7.4 + 18;
+      const width = text.length * 8 + 20;
       const rect: [number, number, number, number] = [x - width / 2, y - FLAG_H - 6, width, FLAG_H];
       if (
         placed.some(
@@ -503,13 +539,13 @@ export function TreeMap({
       onPointerCancel={onPointerEnd}
     >
       <div
-        ref={world}
         className="tree-world"
         style={{
+          "--tree-name-size": Math.min(42, Math.max(15, (view.k < 0.4 ? 10.5 : 12) / view.k)) + "px",
           width: layout.width,
           height: layout.height,
           transform: `translate(${view.ox}px, ${view.oy}px) scale(${view.k})`,
-        }}
+        } as CSSProperties}
       >
         {lines}
         {nodes}
