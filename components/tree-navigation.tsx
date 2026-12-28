@@ -11,7 +11,7 @@ function useNavigationState() {
   const [depth, setDepth] = useState<Depth>(3);
   const [mode, setMode] = useState<TreeView>("close");
   const [detailId, setDetailId] = useState<string | null>(null);
-  const zoom = useRef(1);
+  const zoom = useRef<number | null>(null);
   const origin = useRef<{ id: string; x: number; y: number } | null>(null);
   const getZoom = useCallback(() => zoom.current, []);
   const saveZoom = useCallback((value: number) => { zoom.current = value; }, []);

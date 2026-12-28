@@ -24,16 +24,13 @@ import {
   type RouteStep,
   type TreeLayout,
 } from "@/lib/tree-layout";
+import { labelMode, nameInitials } from "@/lib/tree-labels";
 import { centeredCamera, rebaseCamera, type Camera as View } from "@/lib/tree-camera";
 import { allRelatives, closePeople } from "@/lib/tree-views";
 
 const K_MIN = 0.06;
 const K_MAX = 1.6;
-/** Мельче этого имена в карточках не читаются — прячем, остаются цветные прямоугольники. */
-const K_NAMES = 0.24;
-/** Годы рождения — только на крупных карточках. */
-const K_YEARS = 0.85;
-const FLAG_H = 22;
+const FLAG_H = 14;
 
 
 
@@ -60,7 +57,7 @@ function rows(layout: TreeLayout): Array<{ y: number; year: number | null }> {
 export type TreeMapProps = {
   fitRef?: React.Ref<() => void>;
   navigation?: {
-    getZoom: () => number;
+    getZoom: () => number | null;
     saveZoom: (value: number) => void;
     takeOrigin: (id: string) => { x: number; y: number } | null;
   };
@@ -232,8 +229,10 @@ export function TreeMap({
       if (pathD) return;
       const origin = takeOrigin?.(focusId);
       const current = viewRef.current;
-      const k = previous ? current.k : getZoom?.() ?? 1;
-      const target = previous && layout !== previous.layout
+      const saved = getZoom?.();
+      const k = previous ? current.k : saved ?? 1;
+      const autoFit = previous ? layout !== previous.layout : saved === null;
+      const target = autoFit
         ? centeredCamera({ width: w, height: h }, layout, center, K_MIN)
         : { k, ox: w / 2 - center.x * k, oy: h / 2 - center.y * k };
       const start = origin
@@ -430,6 +429,7 @@ export function TreeMap({
               </span>
             ) : null}
             <span className="tree-node-name">{person.firstName}</span>
+            <span className="tree-node-initials" aria-hidden="true">{nameInitials(person.firstName)}</span>
             {years ? <span className="tree-node-years">{years}</span> : null}
             {pathCount && pathCount > 1 ? (
               <span className="tree-node-mark">×{pathCount}</span>
@@ -468,12 +468,14 @@ export function TreeMap({
   );
 
   // --- Подписи-флажки на дальнем масштабе --------------------------------------
-  const far = view.k < K_NAMES;
+  const labels = labelMode(view.k);
+  const far = labels === "overview" || labels === "initials";
+  const compact = far || labels === "short";
   const flags = useMemo(() => {
-    if (!far) return [];
+    if (!compact) return [];
     const wanted = [
       { id: focusId, kind: focusId === myId ? "me" : "selected" },
-      ...(myId && myId !== focusId ? [{ id: myId, kind: "me" }] : []),
+      ...(far && myId && myId !== focusId ? [{ id: myId, kind: "me" }] : []),
       ...(selectedId ? [{ id: selectedId, kind: "selected" }] : []),
       ...marks.map((id) => ({ id, kind: "kin" })),
       ...hits.map((id) => ({ id, kind: "found" })),
@@ -487,11 +489,11 @@ export function TreeMap({
       const box = boxById.get(item.id);
       if (!box) continue;
       const x = (box.x + BOX_W / 2) * view.k + view.ox;
-      const y = box.y * view.k + view.oy;
+      const y = box.y * view.k + view.oy - 1;
       if (x < -80 || x > size.w + 80 || y < -40 || y > size.h + 40) continue;
       const text = item.kind === "me" ? `${box.person.firstName} · вы` : box.person.firstName;
       const width = text.length * 8 + 20;
-      const rect: [number, number, number, number] = [x - width / 2, y - FLAG_H - 6, width, FLAG_H];
+      const rect: [number, number, number, number] = [x - width / 2, y - FLAG_H, width, FLAG_H];
       if (
         placed.some(
           (o) =>
@@ -507,7 +509,7 @@ export function TreeMap({
       out.push({ id: item.id, kind: item.kind, x, y, text });
     }
     return out;
-  }, [far, focusId, myId, selectedId, marks, hits, boxById, view, size]);
+  }, [compact, far, focusId, myId, selectedId, marks, hits, boxById, view, size]);
 
   // Метки поколений слева; если ряды сошлись издалека — показываем через одну.
   const rulerMarks = useMemo(() => {
@@ -530,7 +532,8 @@ export function TreeMap({
   return (
     <div
       ref={frameRef}
-      className={`tree-map ${far ? "is-far" : ""} ${view.k < K_YEARS ? "no-years" : ""} ${
+      data-labels={labels}
+      className={`tree-map ${far ? "is-far" : ""} ${labels !== "details" ? "no-years" : ""} ${
         picking ? "is-picking" : ""
       }`}
       onPointerDown={onPointerDown}
@@ -541,7 +544,8 @@ export function TreeMap({
       <div
         className="tree-world"
         style={{
-          "--tree-name-size": Math.min(42, Math.max(15, (view.k < 0.4 ? 10.5 : 12) / view.k)) + "px",
+          "--tree-initial-size": Math.min(48, 12 / view.k) + "px",
+          "--tree-name-size": (labels === "short" ? 11 / view.k : Math.min(22, Math.max(15, 12 / view.k))) + "px",
           width: layout.width,
           height: layout.height,
           transform: `translate(${view.ox}px, ${view.oy}px) scale(${view.k})`,
@@ -551,12 +555,12 @@ export function TreeMap({
         {nodes}
       </div>
 
-      <div className="tree-flags" aria-hidden="true">
+      <div className="tree-flags" style={{ lineHeight: `${FLAG_H}px` }} aria-hidden="true">
         {flags.map((flag) => (
           <span
             key={flag.id}
             className={`tree-flag tree-flag-${flag.kind}`}
-            style={{ left: flag.x, top: flag.y - 6 }}
+            style={{ left: flag.x, top: flag.y }}
           >
             {flag.text}
           </span>

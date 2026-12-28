@@ -249,11 +249,6 @@ export function TreeWorkspace({
     : family;
 
   const years = personYears(family.person);
-  const parentLine = family.father
-    ? `${family.person.gender === "male" ? "сын" : "дочь"} ${family.father.firstName}`
-    : family.mother
-      ? `${family.person.gender === "male" ? "сын" : "дочь"} ${family.mother.firstName}`
-      : "";
   const clanHint = family.clan.computed
     ? `Тухум: ${family.clan.computed.name}`
     : family.clan.claimed
@@ -288,8 +283,61 @@ export function TreeWorkspace({
     }
   }
 
+  const fullName = formatFio(family.person) || family.person.firstName;
+  const self = myId ? indexed.byId.get(myId) : null;
+  const relatives: [string, PersonDTO][] = [];
+  if (family.father) relatives.push(["Отец", family.father]);
+  if (family.mother) relatives.push(["Мать", family.mother]);
+  for (const p of family.spouses) relatives.push([p.gender === "male" ? "Супруг" : "Супруга", p]);
+  for (const p of family.children) relatives.push([p.gender === "male" ? "Сын" : "Дочь", p]);
+  for (const p of family.siblings) relatives.push([p.gender === "male" ? "Брат" : "Сестра", p]);
+
+  const familyList = (
+    <section className="person-family">
+      <h2>Семья</h2>
+      {!relatives.length && <p>Родственники пока не указаны.</p>}
+      {relatives.map(([label, relative]) => (
+        <Link key={label + relative.id} href={`/people/${relative.id}`} scroll={false}
+          onNavigate={() => {
+            setPane("tree");
+            setMode(view);
+            setDetailId(relative.id);
+          }}>
+          <span>{label}</span>
+          <strong>{formatFio(relative) || relative.firstName}</strong>
+          <span aria-hidden="true">›</span>
+        </Link>
+      ))}
+    </section>
+  );
+  const ask = (
+    <button className="person-ask" type="button" onClick={() => {
+      setPane("tree");
+      setKinA(self ?? family.person);
+      setKinB(self && self.id !== personId ? family.person : null);
+      setKinOpen(true);
+    }}>
+      {self && self.id !== personId ? "Кем мне приходится?" : "Узнать родство"}
+    </button>
+  );
+  const moreRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  function closeProfile() {
+    setPane("tree");
+    requestAnimationFrame(() => moreRef.current?.focus({ preventScroll: true }));
+  }
+  useEffect(() => {
+    if (pane === "card") backRef.current?.focus();
+  }, [pane]);
+
   const panel = (
-    <aside className="echo-panel">
+    <section className="echo-panel person-profile" aria-label="Полный профиль"
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && !editing && !role) closeProfile();
+      }}>
+      <button ref={backRef} type="button" className="person-back" onClick={closeProfile}>← К древу</button>
+      <div className="person-columns">
+      <div>
       <div className="echo-who">
         {inCensus ? (
           <Link href="/census" className="echo-stamp-link">
@@ -299,7 +347,6 @@ export function TreeWorkspace({
           <p className="echo-kicker">Выбран</p>
         )}
         <h1>{formatFio(family.person) || family.person.firstName}</h1>
-        {parentLine ? <p className="echo-parent">{parentLine}</p> : null}
         {me.isMe ? (
           <p className="echo-me">
             <span className="echo-me-badge">Это вы</span>
@@ -436,6 +483,13 @@ export function TreeWorkspace({
         </p>
       ) : null}
 
+      </div>
+      <div>
+      {ask}
+      {familyList}
+      {(canEdit || keeper) && (
+      <details className="person-manage">
+      <summary>Управление карточкой</summary>
       {canEdit ? (
       <div className="echo-actions">
         <button type="button" onClick={() => setRole("spouse")}>
@@ -480,7 +534,7 @@ export function TreeWorkspace({
         <p className="echo-note">У вас доступ только для просмотра.</p>
       )}
 
-      <div className="echo-links">
+      {keeper && <div className="echo-links">
         {family.father ? (
           <RelationRow
             person={family.father}
@@ -515,31 +569,21 @@ export function TreeWorkspace({
             onUnlink={keeper ? () => unlink("child", child) : undefined}
           />
         ))}
-        {family.siblings.map((person) => (
-          <div className="echo-rel" key={person.id}>
-            <Link href={`/people/${person.id}`}>{formatFio(person) || person.firstName}</Link>
-            <span>брат или сестра</span>
-          </div>
-        ))}
-      </div>
-
+      </div>}
       <div className="echo-more">
-        <Link href={`/kinship?from=${personId}`}>Кем приходится</Link>
         {keeper ? <Link href={`/admin/log?person=${personId}`}>История изменений</Link> : null}
         {keeper ? <Link href="/duplicates">Вероятные дубли</Link> : null}
       </div>
-    </aside>
+      </details>
+      )}
+      </div>
+      </div>
+    </section>
   );
 
   return (
     <div className="echo-page">
-      {pane === "card" && (
-        <button className="mobile-tree back-to-map" type="button" onClick={() => setPane("tree")}>
-          ← К древу
-        </button>
-      )}
-
-      <section className={`echo-stage ${pane === "card" ? "is-hidden-mobile" : ""}`}>
+      <section className="echo-stage" inert={pane === "card"}>
         <div className="echo-toolbar">
           <div className="echo-mode echo-mode-4" role="tablist" aria-label="Вид древа">
             {TREE_VIEWS.map((item) => (
@@ -642,23 +686,8 @@ export function TreeWorkspace({
             onAskKinship={(person) => openKinship(person)}
           />
         </div>
-        {!kinOpen && (
+        {!kinOpen && detailId !== personId && (
           <div className="mobile-tree tree-dock">
-            {detailId === personId ? (
-              <div className="dock-person" key="person">
-                <strong>{formatFio(family.person) || family.person.firstName}</strong>
-                <button type="button" aria-label="Закрыть выбор" onClick={() => setDetailId(null)}>×</button>
-                <div>
-                  <button type="button" onClick={() => setPane("card")}>Карточка</button>
-                  <button type="button" onClick={() => {
-                    const self = myId ? indexed.byId.get(myId) : null;
-                    setKinA(self ?? family.person);
-                    setKinB(self && self.id !== personId ? family.person : null);
-                    setKinOpen(true);
-                  }}>Узнать родство</button>
-                </div>
-              </div>
-            ) : (
               <div className="dock-controls" key="depth">
                 <button type="button" aria-label="Меньше поколений"
                   disabled={view !== "village" && !steps.previous}
@@ -681,7 +710,6 @@ export function TreeWorkspace({
                   </svg>
                 </button>
               </div>
-            )}
             <dialog ref={settings} className="tree-settings" aria-label="Что показать">
               <form method="dialog">
                 <h2>Что показать</h2>
@@ -712,7 +740,19 @@ export function TreeWorkspace({
         )}
       </section>
 
-      <div className={pane === "tree" ? "is-hidden-mobile" : ""}>{panel}</div>
+      <aside key={personId} aria-label="Карточка человека" inert={pane === "card"}
+        className={`person-preview ${detailId !== personId || kinOpen ? "is-hidden-mobile" : ""}`}>
+        <button type="button" className="mobile-tree person-close" aria-label="Закрыть карточку"
+          onClick={() => setDetailId(null)}>×</button>
+        <h2>{fullName}</h2>
+        <p>{[myId === personId && "Это вы", years, clanHint].filter(Boolean).join(" · ")}</p>
+        <div className="person-buttons">
+          {ask}
+          <button ref={moreRef} type="button" onClick={() => setPane("card")}>Подробнее</button>
+        </div>
+        {familyList}
+      </aside>
+      {pane === "card" && panel}
 
       {role ? (
         <AddRelativeSheet

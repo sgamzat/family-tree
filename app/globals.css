@@ -2262,25 +2262,16 @@ a.home-clan-row:hover .home-clan-name {
   position: absolute;
   transform: translate(-50%, -100%);
   border-radius: 999px;
-  padding: 0 0.6rem;
+  padding: 0 5px;
   color: #fff;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  line-height: 22px;
+  line-height: inherit;
   white-space: nowrap;
   box-shadow: 0 2px 6px rgb(31 42 36 / 0.18);
 }
 
-.tree-flag::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -5px;
-  border: 5px solid transparent;
-  border-bottom: 0;
-  border-top-color: inherit;
-  transform: translateX(-50%);
-}
+
 
 .tree-flag-me {
   background: var(--accent);
@@ -3246,3 +3237,88 @@ body:has(.echo-page) .page-main {
 .tree-world .tree-node-name { font-size: var(--tree-name-size, 15px); }
 .tree-map.no-years .tree-node { align-items: center; padding-inline: 3px; }
 .tree-map.no-years .tree-node-name { line-height: 1.1; }
+
+/* Содержимое меняется внутри прежних границ карточки 128 × 58. */
+.tree-node-initials { display: none; }
+.tree-map[data-labels="details"] .tree-node { padding: 2px 6px; }
+.tree-map[data-labels="wrapped"] .tree-node { padding-block: 0; }
+.tree-map:is([data-labels="details"], [data-labels="wrapped"]) .tree-node-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  line-height: 1.1;
+}
+.tree-map.no-years .tree-node-name { text-align: center; }
+.tree-map[data-labels="initials"] .tree-node { padding: 0; }
+.tree-map[data-labels="initials"] .tree-node-initials {
+  display: block;
+  font-size: var(--tree-initial-size);
+  font-weight: 700;
+  line-height: 1;
+}
+.tree-map:is([data-labels="initials"], [data-labels="short"]) .tree-node-current {
+  border-width: 5px;
+}
+.tree-map:is([data-labels="short"], [data-labels="initials"]) .tree-node-stamp { display: none; }
+
+/* Профиль накладывается на древо, чтобы сохранить положение карты. */
+.echo-page { position: relative; }
+.person-preview, .person-profile {
+  background: var(--paper);
+  color: #173d2b;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.person-preview {
+  width: 22rem;
+  flex: none;
+  padding: 1.4rem;
+  border-left: 1px solid var(--line);
+  max-height: calc(100dvh - 3.6rem - var(--bottom-nav-h));
+}
+.person-preview h2, .person-family h2 { font: 1.7rem/1.16 Georgia, serif; }
+.person-preview p, .person-family p { color: var(--muted); font-size: .9rem; margin: .45rem 0 1rem; }
+.person-buttons { display: flex; flex-direction: column; gap: .5rem; }
+.person-buttons button, .person-ask {
+  min-height: 44px; padding: .5rem .75rem; border: 1px solid #afbfaf;
+  border-radius: .65rem; font-size: .94rem; font-weight: 550;
+}
+button.person-ask { background: #194b36; color: white; border-color: #194b36; }
+.person-family h2 { font-size: 1.35rem; margin: 1.3rem 0 .65rem; }
+.person-family a {
+  display: grid; grid-template-columns: 5rem 1fr auto; gap: .45rem;
+  align-items: center; padding: .75rem 0; border-top: 1px solid var(--line);
+}
+.person-family a:hover strong, .person-back:hover { text-decoration: underline; }
+.person-family span { color: var(--muted); font-size: .88rem; }
+.person-family strong { font-weight: 500; }
+.person-family span:last-child { font-size: 1.25rem; }
+.echo-panel.person-profile {
+  position: absolute; inset: 0; z-index: 10; width: 100%; border: none;
+  padding: 0 max(1.2rem, (100% - 62rem)/2) 2rem;
+  display: block;
+}
+.person-back {
+  position: sticky; top: 0; z-index: 1; background: var(--paper);
+  text-align: left; width: 100%; padding: 1rem 0; margin-bottom: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.person-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; }
+.person-columns > div, .person-manage[open] { display: flex; flex-direction: column; gap: .8rem; min-width: 0; }
+.person-manage summary { cursor: pointer; padding: .8rem 0; font-weight: 600; }
+@media (max-width: 899px) {
+  .person-preview {
+    width: 100%; max-height: 45dvh; padding: .9rem 1rem;
+    border: 1px solid var(--line); border-radius: 1.25rem 1.25rem 0 0;
+    box-shadow: 0 -4px 16px #163c2610;
+  }
+  .person-close { float: right; width: 44px; height: 44px; font-size: 1.6rem; }
+  .person-preview > h2 { font-size: 1.3rem; }
+  .person-buttons { flex-direction: row; flex-wrap: wrap; clear: both; }
+  .person-buttons button { flex: auto; font-size: .88rem; }
+  .person-columns { grid-template-columns: 1fr; gap: 1rem; }
+}
