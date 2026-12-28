@@ -1,22 +1,11 @@
-import Link from "next/link";
-import { VillageHeader } from "@/components/village-header";
+import { VillageBrand, VillageHeader } from "@/components/village-header";
 import { AccountMenu } from "@/components/account-menu";
 import { BottomNav } from "@/components/bottom-nav";
 import { HeaderNav } from "@/components/header-nav";
-import { HeaderSearch } from "@/components/header-search";
+import { HeaderSearch, MobileSearch } from "@/components/header-search";
 import { canEdit, currentUser, isKeeper } from "@/lib/auth";
 import { countPendingRequests } from "@/lib/requests";
 import { villageName } from "@/lib/site";
-
-function Logo({ href }: { href: string }) {
-  const village = villageName();
-  return (
-    <Link href={href} className="site-logo">
-      <span>Древо села</span>
-      {village ? <span className="site-logo-place">{village}</span> : null}
-    </Link>
-  );
-}
 
 /**
  * Шапка: слева название, разделы (не больше трёх), справа — одна кнопка
@@ -33,16 +22,11 @@ export async function Header() {
     <>
       <header className="site-header">
         <div className="site-header-inner">
-          <Logo href="/" />
+          <VillageBrand name={villageName() || "Камаша"} />
           <HeaderSearch />
           <HeaderNav personId={personId} loggedIn />
           <div className="site-header-end">
-            <Link href="/family#find" className="site-search-icon" aria-label="Поиск человека">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <path d="M20 20l-3.5-3.5" />
-              </svg>
-            </Link>
+            <MobileSearch />
             <AccountMenu
               name={user.name}
               role={user.role}

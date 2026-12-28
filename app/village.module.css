@@ -27,6 +27,9 @@
   align-items: center;
 }
 .brand {
+  color: #133815;
+  font-family: Georgia, "Times New Roman", serif;
+  flex: none;
   font-size: clamp(29px, 3vw, 46px);
   line-height: 1;
   gap: .45em;

@@ -17,7 +17,7 @@ export default async function HomePage() {
         <h1 id="village-title">Камаша <em>История семей</em></h1>
         <div className={styles.mountains} aria-hidden="true" />
         <p className={styles.lead}>
-          Здесь жители Камаши и их потомки собирают родословные своих семей и сохраняют память о предках.
+          Здесь жители Камаша и их потомки собирают родословные своих семей и сохраняют память о предках.
         </p>
         <div className={styles.actions}>
           <Link className={styles.tree} href={user ? tree : "/login?next=%2Ffamily%3Fopen%3Dtree"}>

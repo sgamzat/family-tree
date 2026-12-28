@@ -17,7 +17,7 @@ export function BottomNav({ personId, loggedIn }: { personId: string | null; log
     {
       href: myHref,
       label: "Моё древо",
-      active: Boolean(personId) && pathname === `/people/${personId}`,
+      active: pathname === (personId ? `/people/${personId}` : "/family"),
       icon: (
         <>
           <rect x="9" y="3" width="6" height="5" rx="1" />

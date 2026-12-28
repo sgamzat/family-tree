@@ -12,7 +12,7 @@ export function HeaderNav({ personId, loggedIn }: { personId: string | null; log
           {
             href: personId ? `/people/${personId}` : "/family",
             label: "Моё древо",
-            active: Boolean(personId) && pathname === `/people/${personId}`,
+            active: pathname === (personId ? `/people/${personId}` : "/family"),
           },
         ]
       : []),

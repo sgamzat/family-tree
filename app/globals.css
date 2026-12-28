@@ -116,7 +116,7 @@ button:focus-visible {
   top: 0;
   z-index: 10;
   border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--paper) 90%, transparent);
+  background: #fcfaf5;
   backdrop-filter: blur(10px);
   padding-top: env(safe-area-inset-top);
 }
@@ -124,44 +124,35 @@ button:focus-visible {
 .site-header-inner {
   margin-inline: auto;
   display: flex;
-  max-width: 72rem;
+  max-width: calc(1440px + 7.4vw);
   align-items: center;
-  gap: 0.75rem 1.25rem;
-  padding: 0.5rem max(0.75rem, env(safe-area-inset-right)) 0.5rem max(1rem, env(safe-area-inset-left));
+  gap: clamp(0.5rem, 2vw, 2rem);
+  padding: 0.5rem max(3.7vw, env(safe-area-inset-right)) 0.5rem max(3.7vw, env(safe-area-inset-left));
 }
 
-.site-logo {
-  display: inline-flex;
-  min-height: 2.75rem;
-  flex: none;
-  align-items: center;
-  color: var(--ink);
-  font-family: var(--font-lora), Georgia, serif;
-  font-size: 1.2rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  line-height: 1.15;
+.mobile-search {
+  margin: max(0.75rem, env(safe-area-inset-top)) auto 0;
+  width: min(94vw, 32rem);
+  max-height: 85dvh;
+  background: #fcfaf5;
+  border-radius: 0.75rem;
+  color: #133815;
 }
-
-.site-logo-place {
-  color: var(--muted);
-  font-family: var(--font-manrope), system-ui, sans-serif;
-  font-size: 0.78rem;
-  font-weight: 500;
-  letter-spacing: 0;
-}
+.mobile-search::backdrop { background: rgb(16 34 18 / 35%); }
+.mobile-search > div { display: flex; padding: 0.6rem; align-items: flex-start; }
+.mobile-search .picker { flex: 1; min-width: 0; }
+.mobile-search .picker-results { position: static; margin-top: 0.5rem; box-shadow: none; }
+.mobile-search button[aria-label="Закрыть поиск"] { width: 44px; height: 44px; font-size: 1.7rem; }
 
 .header-search {
   display: none;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1040px) {
   .header-search {
     position: relative;
     display: block;
+    min-width: 0;
     flex: 1 1 16rem;
     max-width: 26rem;
   }
@@ -177,8 +168,8 @@ body:has(.home-member.is-unlinked) .header-search {
   height: 2.75rem;
   align-items: center;
   gap: 0.6rem;
-  border: 1px solid #b9b0a2;
-  border-radius: 0.65rem;
+  border: 1px solid #acb9a5;
+  border-radius: 0.35rem;
   background: var(--card);
   padding: 0 0.8rem;
   color: var(--muted);
@@ -208,12 +199,11 @@ body:has(.home-member.is-unlinked) .header-search {
   display: none;
   margin-left: auto;
   align-items: center;
-  gap: 0.25rem;
-  font-size: 0.95rem;
-  font-weight: 600;
+  gap: clamp(1rem, 2.4vw, 2.75rem);
+  font: clamp(1.05rem, 1.55vw, 1.4rem)/1.2 Georgia, "Times New Roman", serif;
+  white-space: nowrap;
 }
 
-.site-nav a,
 .sheet-close {
   display: inline-flex;
   min-height: 2.75rem;
@@ -223,17 +213,14 @@ body:has(.home-member.is-unlinked) .header-search {
 }
 
 .site-nav a {
-  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: #133815;
+  border-bottom: 2px solid transparent;
 }
 
-.site-nav a:hover {
-  color: var(--accent);
-}
-
-.site-nav a.is-on {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-}
+.site-nav a:hover, .site-nav a.is-on { border-color: currentColor; }
 
 .site-header-end {
   display: flex;
@@ -253,22 +240,6 @@ body:has(.home-member.is-unlinked) .header-search {
   color: var(--ink);
 }
 
-body:has(.home-page) .site-search-icon,
-body:has(.home-member) .site-search-icon {
-  display: none;
-}
-
-.site-login {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  border: 1px solid var(--accent);
-  border-radius: 999px;
-  padding: 0 1rem;
-  color: var(--accent);
-  font-weight: 600;
-}
-
 @media (min-width: 720px) {
   .site-nav {
     display: flex;
@@ -279,10 +250,14 @@ body:has(.home-member) .site-search-icon {
   }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1040px) {
   .site-search-icon {
     display: none;
   }
+}
+
+@media (min-width: 720px) and (max-width: 1039px) {
+  .site-header .account-first, .site-header .account-caret { display: none; }
 }
 
 /* Аккаунт: одна кнопка с буквой и меню */
@@ -319,18 +294,20 @@ body:has(.home-member) .site-search-icon {
 @media (min-width: 720px) {
   .account-first {
     display: inline;
+    font: 1.1rem Georgia, "Times New Roman", serif;
     margin-left: 0.2rem;
   }
 }
 
 .account-initial {
+  font-family: Georgia, "Times New Roman", serif;
   display: flex;
   width: 2.15rem;
   height: 2.15rem;
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: var(--accent);
+  background: #173d17;
   color: var(--card);
   font-size: 1rem;
   font-weight: 600;
@@ -614,7 +591,7 @@ body:has(.home-member) .site-search-icon {
     --bottom-nav-h: calc(4.25rem + env(safe-area-inset-bottom));
   }
 
-  body {
+  body:has(.bottom-nav) {
     padding-bottom: var(--bottom-nav-h);
   }
 
@@ -626,7 +603,7 @@ body:has(.home-member) .site-search-icon {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     border-top: 1px solid var(--line);
-    background: color-mix(in srgb, var(--card) 96%, transparent);
+    background: #fcfaf5;
     backdrop-filter: blur(10px);
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -645,7 +622,9 @@ body:has(.home-member) .site-search-icon {
 }
 
 .bottom-nav-item.is-on {
-  color: var(--accent);
+  box-shadow: inset 0 2px #173d17;
+  background: #edf1e8;
+  color: #133815;
   font-weight: 700;
 }
 
