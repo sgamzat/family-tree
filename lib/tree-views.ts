@@ -1,17 +1,18 @@
 import type { IndexedGraph } from "@/lib/graph";
 import type { PersonDTO } from "@/lib/names";
 
-/** Три вида древа на странице человека. */
-export type TreeView = "close" | "all" | "tukhum";
+/** Виды древа на странице человека. */
+export type TreeView = "close" | "all" | "tukhum" | "village";
 
 export const TREE_VIEWS: ReadonlyArray<{ value: TreeView; label: string }> = [
   { value: "close", label: "Близкие" },
   { value: "all", label: "Все родные" },
   { value: "tukhum", label: "Тухум" },
+  { value: "village", label: "Всё село" },
 ];
 
-const CLOSE_UP = 3;
-const CLOSE_DOWN = 2;
+export const DEPTHS = [1, 2, 3, 4, 5, "all"] as const;
+export type Depth = (typeof DEPTHS)[number];
 
 function people(graph: IndexedGraph, ids: Iterable<string>): PersonDTO[] {
   const out: PersonDTO[] = [];
@@ -27,20 +28,23 @@ function addSpouses(graph: IndexedGraph, set: Set<string>, id: string) {
 }
 
 /**
- * «Близкие»: предки до прадедов по обеим сторонам, братья и сёстры,
- * супруги, дети и внуки — и супруги тех, кто ниже, и вторые родители детей.
- * Без настроек: набор всегда один и тот же.
+ * «Близкие»: предки по обеим сторонам, братья и сёстры,
+ * супруги, потомки — и супруги тех, кто ниже, и вторые родители детей.
  */
-export function closePeople(graph: IndexedGraph, personId: string): PersonDTO[] {
+export function closePeople(graph: IndexedGraph, personId: string, depth: Depth = 3): PersonDTO[] {
+  const limit = depth === "all" ? Infinity : depth;
+  const ancestors = new Set([personId]);
+  const descendants = new Set([personId]);
   const set = new Set<string>([personId]);
   addSpouses(graph, set, personId);
 
   let level = [personId];
-  for (let up = 0; up < CLOSE_UP; up += 1) {
+  for (let up = 0; level.length && up < limit; up += 1) {
     const next: string[] = [];
     for (const id of level) {
       for (const parentId of graph.parentsOf.get(id) ?? []) {
-        if (set.has(parentId)) continue;
+        if (ancestors.has(parentId)) continue;
+        ancestors.add(parentId);
         set.add(parentId);
         next.push(parentId);
       }
@@ -57,10 +61,12 @@ export function closePeople(graph: IndexedGraph, personId: string): PersonDTO[] 
   }
 
   level = [personId];
-  for (let down = 0; down < CLOSE_DOWN; down += 1) {
+  for (let down = 0; level.length && down < limit; down += 1) {
     const next: string[] = [];
     for (const id of level) {
       for (const childId of graph.childrenOf.get(id) ?? []) {
+        if (descendants.has(childId)) continue;
+        descendants.add(childId);
         set.add(childId);
         addSpouses(graph, set, childId);
         for (const coParent of graph.parentsOf.get(childId) ?? []) set.add(coParent);
@@ -143,4 +149,41 @@ export function tukhumPeople(
     }
   }
   return { people: people(graph, set), rootId };
+}
+
+/** Обходим только открытые ветви. Брак не меняет поколение.
+ * Разные пути к общему предку могут иметь разную длину, поэтому
+ * посещённые состояния различаем по уровню, карточки — только по id.
+ */
+export function visiblePeople(
+  graph: IndexedGraph,
+  focus: string,
+  view: TreeView,
+  depth: Depth,
+  clan?: PersonDTO[],
+): PersonDTO[] {
+  if (view === "village") return [...graph.byId.values()];
+  if (view === "close") return closePeople(graph, focus, depth);
+  const scope = view === "tukhum" ? (clan ?? tukhumPeople(graph, focus).people) : null;
+  if (depth === "all") return scope ?? allRelatives(graph, focus);
+
+  const limit = depth;
+  const allowed = scope && new Set(scope.map(person => person.id));
+  const reached = new Map<string, Set<number>>();
+  const queue: Array<[string, number]> = [];
+  function visit(id: string, level: number) {
+    if (Math.abs(level) > limit || !graph.byId.has(id) || (allowed && !allowed.has(id))) return;
+    const levels = reached.get(id) ?? new Set<number>();
+    if (levels.has(level)) return;
+    levels.add(level);
+    reached.set(id, levels);
+    queue.push([id, level]);
+  }
+  visit(focus, 0);
+  for (const [id, level] of queue) {
+    for (const parent of graph.parentsOf.get(id) ?? []) visit(parent, level + 1);
+    for (const child of graph.childrenOf.get(id) ?? []) visit(child, level - 1);
+    for (const spouse of graph.spousesOf.get(id) ?? []) visit(spouse, level);
+  }
+  return scope ? scope.filter(person => reached.has(person.id)) : people(graph, reached.keys());
 }

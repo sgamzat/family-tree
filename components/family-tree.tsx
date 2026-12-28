@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -55,9 +56,17 @@ function rows(layout: TreeLayout): Array<{ y: number; year: number | null }> {
 }
 
 export type TreeMapProps = {
+  fitRef?: React.Ref<() => void>;
+  navigation?: {
+    getZoom: () => number;
+    saveZoom: (value: number) => void;
+    takeOrigin: (id: string) => { x: number; y: number } | null;
+  };
+  onNavigate?: (id: string, offset: { x: number; y: number }) => void;
   people: PersonDTO[];
   graph: IndexedGraph;
   focusId: string;
+  myId?: string | null;
   doubledById?: Record<string, number>;
   /** Путь родства, который нужно нарисовать на карте. */
   path?: RouteStep[] | null;
@@ -75,9 +84,13 @@ export type TreeMapProps = {
  * только «я», выбранный, найденные и концы пути родства.
  */
 export function TreeMap({
+  fitRef,
+  navigation,
+  onNavigate,
   people,
   graph,
   focusId,
+  myId,
   doubledById,
   path = null,
   picking = false,
@@ -86,6 +99,8 @@ export function TreeMap({
   onAskKinship,
 }: TreeMapProps) {
   const router = useRouter();
+  const world = useRef<HTMLDivElement>(null);
+  const { getZoom, saveZoom, takeOrigin } = navigation ?? {};
   const frameRef = useRef<HTMLDivElement>(null);
   const layout = useMemo(() => layoutTree(people, graph, focusId), [people, graph, focusId]);
   const boxById = useMemo(
@@ -102,6 +117,9 @@ export function TreeMap({
     viewRef.current = view;
   }, [view]);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    if (!path && size.w && size.h) saveZoom?.(view.k);
+  }, [saveZoom, view.k, path, size.w, size.h]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [hitIndex, setHitIndex] = useState(0);
@@ -117,17 +135,6 @@ export function TreeMap({
       )
       .map((box) => box.person.id);
   }, [layout, query]);
-
-  // --- Размер окна карты ------------------------------------------------------
-  useLayoutEffect(() => {
-    const frame = frameRef.current;
-    if (!frame) return;
-    const measure = () => setSize({ w: frame.clientWidth, h: frame.clientHeight });
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(frame);
-    return () => observer.disconnect();
-  }, []);
 
   const centerOn = useCallback(
     (id: string, k?: number) => {
@@ -161,6 +168,8 @@ export function TreeMap({
     fitBox(0, 0, layout.width, layout.height, 12);
   }, [fitBox, layout]);
 
+  useImperativeHandle(fitRef, () => fitAll, [fitAll]);
+
   const fitPath = useCallback(() => {
     if (!path) return;
     const boxes = path
@@ -176,16 +185,37 @@ export function TreeMap({
     );
   }, [boxById, fitBox, path]);
 
-  // Новая схема (другая вкладка, другой человек) — встаём на «я».
+  // При смене центра или размера окна заново измеряем видимую область.
   useLayoutEffect(() => {
-    setSelectedId(null);
-    centerOn(focusId, 1);
-  }, [layout, focusId, centerOn]);
+    const frame = frameRef.current;
+    if (!frame) return;
+    const observer = new ResizeObserver(() => {
+      const w = frame.clientWidth;
+      const h = frame.clientHeight;
+      if (!w || !h) return;
+      setSize({ w, h });
+      centerOn(focusId, getZoom?.() ?? viewRef.current.k);
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [centerOn, focusId, getZoom]);
+
+  useLayoutEffect(() => {
+    if (!world.current || !size.w || !size.h) return;
+    const point = takeOrigin?.(focusId);
+    if (!point) return;
+    const { x, y } = point;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    world.current.animate(
+      [{ translate: x + "px " + y + "px" }, { translate: "0px 0px" }],
+      { duration: 340, easing: "ease-out" },
+    );
+  }, [takeOrigin, focusId, size.w, size.h]);
 
   // Новый путь родства — показываем его целиком.
   useEffect(() => {
-    if (pathD) fitPath();
-  }, [pathD, fitPath]);
+    if (pathD && size.w && size.h) fitPath();
+  }, [pathD, fitPath, size.w, size.h]);
 
   // --- Перетаскивание и щипок -------------------------------------------------
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -313,6 +343,7 @@ export function TreeMap({
           <Link
             key={person.id}
             href={`/people/${person.id}`}
+            prefetch={false}
             data-person={person.id}
             aria-label={[formatFio(person) || person.firstName, years].filter(Boolean).join(", ")}
             aria-pressed={isSelected}
@@ -337,8 +368,17 @@ export function TreeMap({
                 onPick(person);
                 return;
               }
-              if (box.current) {
+              if (box.current && !onNavigate) {
                 setSelectedId(null);
+                return;
+              }
+              if (onNavigate && frameRef.current) {
+                const frame = frameRef.current.getBoundingClientRect();
+                const node = event.currentTarget.getBoundingClientRect();
+                onNavigate(person.id, {
+                  x: node.left + node.width / 2 - frame.left - frame.width / 2,
+                  y: node.top + node.height / 2 - frame.top - frame.height / 2,
+                });
                 return;
               }
               if (isSelected) {
@@ -361,7 +401,7 @@ export function TreeMap({
           </Link>
         );
       }),
-    [layout, doubledById, selectedId, hitSet, path, onPath, picking, onPick, router],
+    [layout, doubledById, selectedId, hitSet, path, onPath, picking, onPick, router, onNavigate],
   );
 
   const lines = useMemo(
@@ -396,7 +436,8 @@ export function TreeMap({
   const flags = useMemo(() => {
     if (!far) return [];
     const wanted = [
-      { id: focusId, kind: "me" },
+      { id: focusId, kind: focusId === myId ? "me" : "selected" },
+      ...(myId && myId !== focusId ? [{ id: myId, kind: "me" }] : []),
       ...(selectedId ? [{ id: selectedId, kind: "selected" }] : []),
       ...marks.map((id) => ({ id, kind: "kin" })),
       ...hits.map((id) => ({ id, kind: "found" })),
@@ -430,7 +471,7 @@ export function TreeMap({
       out.push({ id: item.id, kind: item.kind, x, y, text });
     }
     return out;
-  }, [far, focusId, selectedId, marks, hits, boxById, view, size]);
+  }, [far, focusId, myId, selectedId, marks, hits, boxById, view, size]);
 
   // Метки поколений слева; если ряды сошлись издалека — показываем через одну.
   const rulerMarks = useMemo(() => {
@@ -462,6 +503,7 @@ export function TreeMap({
       onPointerCancel={onPointerEnd}
     >
       <div
+        ref={world}
         className="tree-world"
         style={{
           width: layout.width,
@@ -547,8 +589,8 @@ export function TreeMap({
         </button>
         <button
           type="button"
-          aria-label={pathD ? "Показать путь родства" : "Вернуться ко мне"}
-          onClick={() => (pathD ? fitPath() : centerOn(focusId, Math.max(view.k, 1)))}
+          aria-label={pathD ? "Показать путь родства" : "По центру выбранного человека"}
+          onClick={() => (pathD ? fitPath() : centerOn(focusId))}
         >
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
             <circle cx="12" cy="12" r="3" />

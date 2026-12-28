@@ -2,7 +2,6 @@ import { TreeWorkspace } from "@/components/tree-workspace";
 import { findAccountByPerson } from "@/lib/accounts";
 import { canEdit, isKeeper, pageUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { findDoubledAncestors } from "@/lib/kinship";
 import { getFamily, loadKinGraph } from "@/lib/people";
 import { notFound } from "next/navigation";
 
@@ -29,10 +28,6 @@ export default async function PersonPage({
       select: { kind: true, requestedByName: true, reason: true },
     }),
   ]);
-  const doubledAncestors = findDoubledAncestors(graph, id);
-  const doubledById = Object.fromEntries(
-    doubledAncestors.map((item) => [item.person.id, item.pathCount]),
-  );
   const account = findAccountByPerson(id);
   const editor = canEdit(user.role);
   const me = {
@@ -46,10 +41,9 @@ export default async function PersonPage({
   return (
     <TreeWorkspace
       key={`${id}|${kinWith?.id ?? ""}`}
+      myId={user.personId}
       family={family}
       graph={graph}
-      doubledById={doubledById}
-      doubledAncestors={doubledAncestors}
       keeper={isKeeper(user.role)}
       owner={user.role === "owner"}
       canEdit={editor}
@@ -58,7 +52,7 @@ export default async function PersonPage({
       me={me}
       openRole={editor ? openRole : null}
       openEdit={editor && edit === "1"}
-      initialView={view === "all" || view === "tukhum" ? view : null}
+      initialView={view === "village" || view === "all" || view === "tukhum" ? view : null}
     />
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AddRelativeSheet } from "@/components/add-relative-sheet";
 import { CensusStamp } from "@/components/census-stamp";
 import { EditPersonSheet } from "@/components/edit-person-sheet";
@@ -14,7 +14,7 @@ import {
   livingDescendantCount,
 } from "@/lib/census";
 import { indexGraph, type KinGraph } from "@/lib/graph";
-import type { DoubledAncestor, KinshipLookup, KinshipPath } from "@/lib/kinship";
+import type { KinshipLookup, KinshipPath } from "@/lib/kinship";
 import {
   formatFio,
   personYears,
@@ -24,11 +24,12 @@ import {
 } from "@/lib/names";
 import {
   TREE_VIEWS,
-  allRelatives,
-  closePeople,
+  DEPTHS,
+  visiblePeople,
   tukhumPeople,
   type TreeView,
 } from "@/lib/tree-views";
+import { useTreeNavigation } from "@/components/tree-navigation";
 import { useRouter } from "next/navigation";
 
 function RelationRow({
@@ -55,10 +56,9 @@ function RelationRow({
 }
 
 export function TreeWorkspace({
+  myId,
   family,
   graph,
-  doubledById,
-  doubledAncestors,
   keeper = false,
   owner = false,
   canEdit = true,
@@ -69,10 +69,9 @@ export function TreeWorkspace({
   openEdit = false,
   initialView = null,
 }: {
+  myId?: string | null;
   family: FamilyDTO;
   graph: KinGraph;
-  doubledById?: Record<string, number>;
-  doubledAncestors: DoubledAncestor[];
   keeper?: boolean;
   /** Владелец удаляет сразу, остальные — заявкой на подтверждение. */
   owner?: boolean;
@@ -94,7 +93,17 @@ export function TreeWorkspace({
   const personId = family.person.id;
 
   const [pane, setPane] = useState<"tree" | "card">("tree");
-  const [view, setView] = useState<TreeView>(kinWith ? "all" : (initialView ?? "close"));
+  const navigation = useTreeNavigation();
+  const { depth, setDepth, mode, setMode, go, previous, next } = navigation;
+  const { detailId, setDetailId } = navigation;
+  const fitRef = useRef<() => void>(null);
+  const settings = useRef<HTMLDialogElement>(null);
+  const [preset, setPreset] = useState<TreeView | null>(kinWith ? "all" : initialView);
+  const view = preset ?? mode;
+  function changeView(value: TreeView) {
+    setPreset(null);
+    setMode(value);
+  }
   const [role, setRole] = useState<RelationRole | null>(openRole);
   const [sibling, setSibling] = useState(false);
   const [sheetRound, setSheetRound] = useState(0);
@@ -132,11 +141,6 @@ export function TreeWorkspace({
   const censusAncestor = pathUp ? pathUp[pathUp.length - 1] : null;
 
   const tukhum = useMemo(() => tukhumPeople(indexed, personId), [indexed, personId]);
-  const viewPeople = useMemo(() => {
-    if (view === "all") return allRelatives(indexed, personId);
-    if (view === "tukhum") return tukhum.people;
-    return closePeople(indexed, personId);
-  }, [view, indexed, personId, tukhum]);
   const tukhumRoot = indexed.byId.get(tukhum.rootId) ?? null;
 
   // --- Родство на карте -------------------------------------------------------
@@ -167,17 +171,6 @@ export function TreeWorkspace({
           ...result.alternates,
         ];
         setKinData({ key: pairKey, lines, error: "" });
-        // Если путь выходит за текущую вкладку — показываем всех родных.
-        setView((current) => {
-          if (current === "all") return current;
-          const shown = new Set(
-            (current === "tukhum"
-              ? tukhumPeople(indexed, personId).people
-              : closePeople(indexed, personId)
-            ).map((person) => person.id),
-          );
-          return lines[0].steps.every((step) => shown.has(step.person.id)) ? current : "all";
-        });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -190,7 +183,7 @@ export function TreeWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [pairKey, indexed, personId]);
+  }, [pairKey]);
 
   const kinReady = kinData.key === pairKey;
   const kinLines = kinReady ? kinData.lines : [];
@@ -200,8 +193,20 @@ export function TreeWorkspace({
     () => kinLine?.steps.map((step) => ({ id: step.person.id, via: step.via })) ?? null,
     [kinLine],
   );
-  const shownIds = useMemo(() => new Set(viewPeople.map((person) => person.id)), [viewPeople]);
-  const kinOffMap = Boolean(kinRoute && kinRoute.some((step) => !shownIds.has(step.id)));
+  // Временно показываем весь путь, даже если он выходит за границу поколений.
+  const filtered = useMemo(
+    () => visiblePeople(indexed, personId, view, depth, tukhum.people),
+    [indexed, personId, view, depth, tukhum],
+  );
+  const viewPeople = useMemo(() => {
+    if (!kinRoute) return filtered;
+    const people = new Map(filtered.map(person => [person.id, person]));
+    for (const { id } of kinRoute) {
+      const person = indexed.byId.get(id);
+      if (person) people.set(id, person);
+    }
+    return [...people.values()];
+  }, [filtered, kinRoute, indexed]);
 
   function pickForKinship(person: PersonDTO) {
     if (!kinA) {
@@ -411,19 +416,6 @@ export function TreeWorkspace({
         </p>
       ) : null}
 
-      {doubledAncestors.length > 0 ? (
-        <p className="echo-note">
-          Общий предок. Линии к нему идут отдельно и не сливаются:{" "}
-          {doubledAncestors.map((item, index) => (
-            <span key={item.person.id}>
-              {index > 0 ? ", " : ""}
-              <Link href={`/people/${item.person.id}`}>{item.person.firstName}</Link>
-              {` ×${item.pathCount}`}
-            </span>
-          ))}
-        </p>
-      ) : null}
-
       {error ? <p className="echo-warn">{error}</p> : null}
 
       {pendingRequest ? (
@@ -532,30 +524,15 @@ export function TreeWorkspace({
 
   return (
     <div className="echo-page">
-      <div className="echo-switch" role="tablist" aria-label="Вид">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "tree"}
-          className={pane === "tree" ? "is-on" : ""}
-          onClick={() => setPane("tree")}
-        >
-          Древо
+      {pane === "card" && (
+        <button className="mobile-tree back-to-map" type="button" onClick={() => setPane("tree")}>
+          ← К древу
         </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === "card"}
-          className={pane === "card" ? "is-on" : ""}
-          onClick={() => setPane("card")}
-        >
-          Карточка
-        </button>
-      </div>
+      )}
 
       <section className={`echo-stage ${pane === "card" ? "is-hidden-mobile" : ""}`}>
         <div className="echo-toolbar">
-          <div className="echo-mode echo-mode-3" role="tablist" aria-label="Вид древа">
+          <div className="echo-mode echo-mode-4" role="tablist" aria-label="Вид древа">
             {TREE_VIEWS.map((item) => (
               <button
                 key={item.value}
@@ -563,7 +540,7 @@ export function TreeWorkspace({
                 role="tab"
                 aria-selected={view === item.value}
                 className={view === item.value ? "is-on" : ""}
-                onClick={() => setView(item.value)}
+                onClick={() => changeView(item.value)}
               >
                 {item.label}
               </button>
@@ -584,6 +561,26 @@ export function TreeWorkspace({
           </button>
         </div>
 
+        <div className="tree-controls">
+          <div className="tree-history">
+            <button type="button" disabled={!previous} aria-label="Назад по древу" onClick={() => go(previous)}>←</button>
+            <button type="button" disabled={!next} aria-label="Вперёд по древу" onClick={() => go(next)}>→</button>
+            {myId && myId !== personId && indexed.byId.has(myId) ? (
+              <button type="button" onClick={() => go(myId)}>К себе</button>
+            ) : null}
+          </div>
+          {view === "village" ? <span>Все поколения · {viewPeople.length} чел.</span> : (
+            <label>Поколения
+              <select value={depth} onChange={event => {
+                const value = DEPTHS.find(d => String(d) === event.target.value);
+                if (value) setDepth(value);
+              }}>
+                {DEPTHS.filter(d => d !== 1 && d !== 2).map(d => <option key={d} value={d}>{d === "all" ? "Все" : "↑ " + d + "  ↓ " + d}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+        {viewPeople.length > filtered.length ? <p className="echo-caption">Дополнительно показан путь родства.</p> : null}
         {view === "tukhum" && tukhumRoot ? (
           <p className="echo-caption">
             {tukhum.people.length > 1
@@ -604,7 +601,7 @@ export function TreeWorkspace({
             lines={kinLines}
             lineIndex={lineIndex}
             onNextLine={() => setLineChoice({ key: pairKey, index: lineIndex + 1 })}
-            offMap={kinOffMap}
+            offMap={false}
             onClose={() => setKinOpen(false)}
           />
         ) : null}
@@ -618,17 +615,86 @@ export function TreeWorkspace({
 
         <div className="echo-canvas">
           <TreeMap
+            navigation={navigation}
+            fitRef={fitRef}
+            onNavigate={(id, offset) => {
+              setMode(view);
+              if (window.matchMedia("(max-width: 899px)").matches) setDetailId(id);
+              if (id !== personId) go(id, offset);
+            }}
             people={viewPeople}
             graph={indexed}
             focusId={personId}
-            doubledById={doubledById}
-            path={kinOpen && !kinOffMap ? kinRoute : null}
+            myId={myId}
+            path={kinOpen ? kinRoute : null}
             picking={kinOpen}
             marks={kinOpen ? [kinA?.id, kinB?.id].filter((id): id is string => Boolean(id)) : []}
             onPick={pickForKinship}
             onAskKinship={(person) => openKinship(person)}
           />
         </div>
+        {!kinOpen && (
+          <div className="mobile-tree tree-dock">
+            {detailId === personId ? (
+              <div className="dock-person" key="person">
+                <strong>{formatFio(family.person) || family.person.firstName}</strong>
+                <button type="button" aria-label="Закрыть выбор" onClick={() => setDetailId(null)}>×</button>
+                <div>
+                  <button type="button" onClick={() => setPane("card")}>Карточка</button>
+                  <button type="button" onClick={() => {
+                    const self = myId ? indexed.byId.get(myId) : null;
+                    setKinA(self ?? family.person);
+                    setKinB(self && self.id !== personId ? family.person : null);
+                    setKinOpen(true);
+                  }}>Узнать родство</button>
+                </div>
+              </div>
+            ) : (
+              <div className="dock-controls" key="depth">
+                <button type="button" aria-label="Меньше поколений"
+                  disabled={view !== "village" && depth === 3}
+                  onClick={() => {
+                    if (view === "village") { changeView("all"); setDepth("all"); }
+                    else setDepth(depth === "all" ? 5 : depth === 5 ? 4 : 3);
+                  }}>−</button>
+                <button type="button" aria-haspopup="dialog" onClick={() => settings.current?.showModal()}>
+                  <span aria-live="polite">{view === "village" ? "Всё село" : depth === "all" ? "Все поколения" :
+                    depth + (depth === 5 ? " поколений" : " поколения")}</span> ⌄
+                </button>
+                <button type="button" aria-label="Больше поколений" disabled={view === "village" || depth === "all"}
+                  onClick={() => setDepth(depth === 3 ? 4 : depth === 4 ? 5 : "all")}>+</button>
+                <button type="button" aria-label="Вписать древо в экран" onClick={() => fitRef.current?.()}>
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>
+                  </svg>
+                </button>
+              </div>
+            )}
+            <dialog ref={settings} className="tree-settings" aria-label="Что показать">
+              <form method="dialog">
+                <h2>Что показать</h2>
+                <p>Поколения считаются вверх и вниз от выбранного человека.</p>
+                {([3, 4, 5, "all"] as const).map(d => (
+                  <button key={d} aria-pressed={view !== "village" && depth === d}
+                    onClick={() => { if (view === "village") changeView("all"); setDepth(d); }}>
+                    {d === "all" ? "Все поколения" : d + (d === 5 ? " поколений" : " поколения")}
+                  </button>
+                ))}
+                <button aria-pressed={view === "village"} onClick={() => changeView("village")}>Всё село · {graph.people.length} чел.</button>
+                <details>
+                  <summary>Ветви и переходы</summary>
+                  {TREE_VIEWS.filter(item => item.value !== "village").map(item => (
+                    <button key={item.value} aria-pressed={view === item.value} onClick={() => changeView(item.value)}>{item.label}</button>
+                  ))}
+                  {previous && <button onClick={() => go(previous)}>Назад по древу</button>}
+                  {next && <button onClick={() => go(next)}>Вперёд по древу</button>}
+                  {myId && myId !== personId && <button onClick={() => go(myId)}>К себе</button>}
+                </details>
+                <button>Закрыть</button>
+              </form>
+            </dialog>
+          </div>
+        )}
       </section>
 
       <div className={pane === "tree" ? "is-hidden-mobile" : ""}>{panel}</div>
