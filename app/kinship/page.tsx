@@ -7,10 +7,10 @@ export const dynamic = "force-dynamic";
 export default async function KinshipPage({
   searchParams,
 }: {
-  searchParams: Promise<{ from?: string; to?: string }>;
+  searchParams: Promise<{ line?: string; from?: string; to?: string }>;
 }) {
   await pageUser("/kinship");
-  const { from, to } = await searchParams;
+  const { from, to, line } = await searchParams;
   const [family, target] = await Promise.all([
     from ? getFamily(from) : null,
     to ? getFamily(to) : null,
@@ -21,11 +21,11 @@ export default async function KinshipPage({
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Родство</h1>
         <p className="mt-1 text-[var(--muted)]">
-          Выберите двух людей — сразу видно, кем они приходятся. Если связаны и
-          кровью, и через брак, покажем обе линии.
+          Выберите двух людей, чтобы узнать, как они связаны.
         </p>
       </div>
       <KinshipFinder
+        initialLine={Number(line || 0)}
         initialFrom={family?.person ?? null}
         initialTo={target?.person ?? null}
       />

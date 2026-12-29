@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Камаша · Как мы связаны</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eeeae1;color:#193e2c;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1330px;margin:auto;padding:26px 3vw}
+h1,h2,h3,p{margin:0}
+h1,h2,h3,.brand{font:normal 34px/1.12 Georgia,serif}
+h2{font-size:clamp(24px,2.1vw,32px)}
+h3,.brand{font-size:22px}
+header,.bar,.controls,nav,.switch{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;min-height:44px;background:transparent;border:1px solid #ccc9ba;border-radius:10px;padding:8px 14px;cursor:pointer;max-width:100%}
+button:hover,select:hover{background:#e2ebdf}button:focus-visible,select:focus-visible{outline:3px solid #ad632f;outline-offset:2px}
+nav{background:#fffdf8;padding:4px;border-radius:13px;gap:2px}
+nav button{border:0;font-size:14px}
+button[aria-pressed=true],.primary{background:#1e4e36;color:white}
+.primary:hover{background:#286447}
+.controls{margin:18px 0;color:#485e51}
+.controls label{display:flex;align-items:center;gap:8px}
+.controls select{background:#fffdf8}
+.views{display:grid;grid-template-columns:minmax(0,1fr) 366px;gap:24px}
+small{display:block;font:600 11px/1.6 system-ui;letter-spacing:1.6px;text-transform:uppercase;color:#5d6b60;margin-bottom:8px}
+.screen{background:#fbf8f2;border:1px solid #d5ccbd;box-shadow:0 10px 24px #43341b08;border-radius:18px;overflow:hidden;container-type:inline-size}
+.bar{background:#fffdf8;padding:14px 20px;border-bottom:1px solid #ded5c7;font-size:14px}
+.brand:before{content:'❖';margin-right:9px}
+.stage{display:flex;flex-direction:column;min-height:560px}
+.answer{padding:24px 24px 14px}
+.answer p,.muted{color:#56665b;margin-top:8px;text-wrap:pretty}
+.graph{flex:1;display:grid;place-items:center;position:relative;padding:10px;overflow:hidden}
+svg{display:block;width:100%;max-width:485px;height:auto}
+.switch{border-top:1px solid #dfd6c7;margin:0 20px;padding:15px 0}
+.switch button{font-weight:550;font-size:14px}
+.switch span{font-size:13px;color:#686956}
+.menu{width:100%;display:grid;gap:6px}
+.menu button{text-align:left}
+[hidden]{display:none!important}
+.dual{display:grid;grid-template-columns: minmax(205px,.9fr) 1.15fr;align-items:center;flex:1;padding:20px}
+.dual .answer{padding:8px 24px 8px 4px}
+ol{list-style:none;padding:0 10px 0 0;margin:0}
+li{display:flex;position:relative;align-items:center;gap:14px;padding:10px 0}
+li:before{content:'';position:absolute;top:50%;left:18px;width:2px;height:100%;background:#c9bcaa}
+li:last-child:before{display:none}
+i{z-index:1;display:grid;place-items:center;flex:none;width:38px;height:38px;background:#d9e6f3;border-radius:50%;font:normal 18px Georgia}
+.f i{background:#f5dde2}
+.apex i{background:#f1e3d0;border:1px solid #b88a5e}
+li:first-child i{border:2px solid #2c6a4a}
+li b{font-weight:600;display:block}
+li span{color:#55625b;font-size:14px}
+.apex b{color:#874817}
+.context{background:#f4efe6;display:grid;grid-template-columns:1fr 240px;flex:1}
+.context .answer{background:#fffdf8;border-left:1px solid #ded5c7;padding:24px 18px}
+.context h2{font-size:25px}
+.context .graph{background:#fbf8f2;padding:5px}
+.context svg{max-width:620px}
+.context ol{margin-top:16px;border-top:1px solid #ded5c7}
+.context li{padding:8px 0}
+.context li span{font-size:13px}
+footer{margin-top:20px;font-size:13px;color:#5b685f}
+@container(max-width:610px){
+.bar{padding:14px 16px}
+.answer,.context .answer{padding:18px 16px 8px}
+.answer h2{font-size:24px}
+.dual,.context{display:flex;flex-direction:column;align-items:stretch;padding:0}
+.dual .answer{padding:20px 16px 10px}
+.dual ol{margin:auto 18px}
+.context .answer{border-left:0;border-top:1px solid #ded5c7;padding-bottom:18px}
+.context ol{display:none}
+.context .graph{padding:0}
+.switch{margin:0 14px}
+.switch button{padding-inline:10px}
+.stage{min-height:535px}
+}
+@media(max-width:1040px){.views{grid-template-columns:1fr}.phone{max-width:390px;width:100%;margin:auto}}
+@media(max-width:690px){main{padding:16px 10px}h1{font-size:28px}.wide{display:none}nav{width:100%}nav button{font-size:13px;flex:1;padding:5px 2px}.controls{font-size:14px}.controls label{width:100%;justify-content:space-between}.controls select{min-width:0}.views{gap:0}}
+</style></head>
+<body><main>
+<small>Камаша · Макеты раздела «Родство»</small>
+<header><h1>Как мы связаны</h1><nav aria-label="Варианты дизайна"></nav></header>
+<div class="controls"><p id="hint"></p><label>Пример <select id="example"><option>Две линии родства</option><option>Известен общий отец</option><option>Связь не найдена</option></select></label></div>
+<div class="views" aria-live="polite"></div>
+<footer>Демонстрационные данные. Имена и связи в первом и третьем примерах вымышлены. Оба экрана синхронизированы. Выбор линии действует только в макете.</footer>
+</main>
+<script>
+const modes=['1. Две ветви','2. По шагам','3. На древе']
+const hints=['Общий предок сверху, от него две ветви к вам и родственнику.','Каждый шаг объясняет, кем следующий человек приходится предыдущему.','Выбранный путь выделен на фоне остальных ветвей семьи.']
+const routes=[
+ {title:'Мурат — ваш двоюродный брат',desc:'Ваш отец и отец Мурата — братья. Ваш общий дед — Иса.',via:'Через отца',people:[['Али','Вы'],['Омар','Ваш отец'],['Иса','Общий дед'],['Хасан','Отец Мурата'],['Мурат','Двоюродный брат']],steps:['Вы','Ваш отец','Отец Омара · ваш дед','Сын Исы · ваш дядя','Сын Хасана']},
+ {title:'Мурат — ваш двоюродный брат',desc:'Ваша мать и мать Мурата — сёстры. Ваша общая бабушка — Зайнаб.',via:'Через мать',people:[['Али','Вы'],['Зара','Ваша мать',1],['Зайнаб','Общая бабушка',1],['Лейла','Мать Мурата',1],['Мурат','Двоюродный брат']],steps:['Вы','Ваша мать','Мать Зары · ваша бабушка','Дочь Зайнаб · ваша тётя','Сын Лейлы']},
+ {title:'Тамари — ваша сестра',desc:'Общий отец — Магомедхан. Мать Тамари в древе пока не указана.',via:'Через отца',people:[['Абдула','Вы'],['Магомедхан','Общий отец'],['Тамари','Сестра',1]],steps:['Вы','Ваш отец','Дочь Магомедхана']},
+ {title:'Связь пока не найдена',desc:'Между Али и Мурадом в древе нет непрерывной цепочки. Проверьте записи о родителях или выберите другую пару.',people:[]}
+]
+let mode=0,line=0,expanded=false
+const example=document.querySelector('#example')
+const link=(d,c='#756557',w=2)=>'<path d="'+d+'" stroke="'+c+'" stroke-width="'+w+'" fill="none" stroke-linejoin="round"/>'
+function box(person,x,y,kind='',w=154){
+ const [name,role,f]=person
+ const color=kind==='root'?'#f1e3d0':f?'#f5dde2':'#d9e6f3'
+ return `<g transform="translate(${x} ${y})"><rect x="${-w/2}" y="-32" width="${w}" height="64" rx="11" fill="${color}" stroke="${kind==='me'?'#256446':kind==='root'?'#b98b51':'#d2c9bd'}" stroke-width="${kind==='me'?3:1}"/><text y="-4" font-size="18" font-weight="550">${name}</text><text y="17" font-size="13" fill="#48574f">${role}</text></g>`
+}
+function diagram(r,context){
+ const a=r.people,n=a.length,mid=(n-1)/2,y=50+mid*112
+ const path='M92 '+y+' V106 H274 V'+y+' M183 50 V106'
+ let content=''
+ if(context){
+  content+='<g opacity=".40">'+link('M92 '+y+' v104 M274 '+y+' v104')+box(['Салим','Сын'],92,y+104)+box(['Саида','Дочь',1],274,y+104)+'</g>'
+ }
+ content+=context?link(path,'#f4d0b9',10)+link(path,'#c54f24',4):link(path)
+ content+=box(a[mid],183,50,'root')
+ for(let j=1;j<=mid;j++) content+=box(a[mid-j],92,50+j*112,j===mid?'me':'')+box(a[mid+j],274,50+j*112)
+ return `<div class="graph"><svg role="img" aria-label="${a.map(p=>p[0]).join(' → ')}" viewBox="0 0 366 ${y+(context?151:50)}" text-anchor="middle" fill="#23392d">${content}</svg></div>`
+}
+function draw(){
+ const ex=example.selectedIndex,r=routes[ex?ex+1:line]
+ document.querySelector('nav').innerHTML=modes.map((m,i)=>`<button data-mode="${i}" aria-pressed="${mode===i}">${m}</button>`).join('')
+ document.querySelector('#hint').textContent=hints[mode]
+ const answer=`<h2>${r.title}</h2><p>${r.desc}</p>`
+ const steps='<ol>'+r.people.map(([name,role,f],i)=>`<li class="${f?'f ':''}${i===(r.people.length-1)/2?'apex':''}"><i aria-hidden="true">${name[0]}</i><div><b>${name}</b><span>${r.steps[i]}</span></div></li>`).join('')+'</ol>'
+ let body=ex===2?`<div class="answer">${answer}</div><div class="graph"><button class="primary" data-reset>Вернуться к первому примеру</button></div>`:
+ mode===0?`<div class="answer">${answer}</div>${diagram(r,false)}`:mode===1?`<div class="dual"><div class="answer">${answer}</div>${steps}</div>`:`<div class="context">${diagram(r,true)}<div class="answer">${answer}${steps}</div></div>`
+ if(!ex)body+=`<div class="switch"><span>${line?'Линия 2':'Основная линия'}</span><button class="primary" data-toggle aria-expanded="${expanded}">${expanded?'Закрыть список':'Другие линии родства'} ${expanded?'⌃':'⌄'}</button><div class="menu" ${expanded?'':'hidden'}>${routes.slice(0,2).map((v,i)=>`<button data-line="${i}" aria-pressed="${i===line}">${v.via} · ${v.people[2][0]}</button>`).join('')}</div></div>`
+ document.querySelector('.views').innerHTML=['wide','phone'].map((cls,i)=>`<section class="${cls}"><small>${i?'Телефон':'Компьютер'}</small><div class="screen"><div class="bar"><span class="brand">Камаша</span><span>Родство</span></div><div class="stage">${body}</div></div></section>`).join('')
+}
+example.onchange=()=>{line=0;expanded=false;draw()}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return
+ const side=b.closest('section')?.className
+ if(b.hasAttribute('data-mode')){mode=+b.dataset.mode;expanded=false}
+ else if(b.hasAttribute('data-toggle'))expanded=!expanded
+ else if(b.hasAttribute('data-line')){line=+b.dataset.line;expanded=false}
+ else {example.selectedIndex=0;line=0;expanded=false}
+ draw()
+ const focus=side?document.querySelector('.'+side+(expanded?' [data-line]':' [data-toggle]')):document.querySelector('nav [aria-pressed=true]')
+ focus?.focus({preventScroll:!expanded})
+})
+draw()
+</script></body></html>

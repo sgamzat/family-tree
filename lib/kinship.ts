@@ -160,14 +160,14 @@ function inLawRelation(
         : byGender(to.gender, "деверь", "золовка");
     }
     if (after[0] === "child" && after.length === 1) {
-      return byGender(to.gender, "пасынок", "падчерица");
+      return byGender(to.gender, "сын", "дочь") + (from.gender === "male" ? " жены" : " мужа");
     }
     return `${ofSpouse} супруга`;
   }
 
   if (after.length === 0) {
     if (before.join("-") === "parent") {
-      return byGender(to.gender, "отчим", "мачеха");
+      return byGender(to.gender, "муж матери", "жена отца");
     }
     if (before.join("-") === "child") {
       return byGender(to.gender, "зять", "невестка");
@@ -182,12 +182,22 @@ function inLawRelation(
   return null;
 }
 
-/** Общий ребёнок, а брак не записан: это супруги. */
-function coParents(types: KinStepType[], to: PersonDTO): string | null {
-  if (types.length === 2 && types[0] === "child" && types[1] === "parent") {
-    return byGender(to.gender, "муж", "жена");
-  }
-  return null;
+function siblingLabel(graph: IndexedGraph, from: PersonDTO, to: PersonDTO) {
+  const parents = (id: string, gender: PersonDTO["gender"]) =>
+    (graph.parentsOf.get(id) ?? []).filter(p => graph.byId.get(p)?.gender === gender);
+  const compare = (gender: PersonDTO["gender"]) => {
+    const a = parents(from.id, gender);
+    const b = parents(to.id, gender);
+    if (a.length !== 1 || b.length !== 1) return "unknown";
+    return a[0] === b[0] ? "same" : "different";
+  };
+  const father = compare("male");
+  const mother = compare("female");
+  const word = byGender(to.gender, "брат", "сестра");
+  if (father === "same" && mother === "same") return byGender(to.gender, "родной брат", "родная сестра");
+  if (father === "same" && mother === "different") return word + " по отцу";
+  if (mother === "same" && father === "different") return word + " по матери";
+  return word;
 }
 
 /**
@@ -196,6 +206,7 @@ function coParents(types: KinStepType[], to: PersonDTO): string | null {
  */
 function lineKey(relation: string, steps: Array<{ id: string; via: KinStepType | null }>): string {
   const types = steps.slice(1).map((step) => step.via);
+  if (types.join("-") === "child-parent") return relation;
   const turn = types.indexOf("child");
   const apex = turn > 0 && types.slice(0, turn).every((type) => type === "parent") ? turn : -1;
   return `${relation}|${steps
@@ -236,27 +247,12 @@ export function findKinship(
     };
   }
 
-  const raw = unwind(end);
-  const steps: KinshipStep[] = raw.map((item) => ({
-    person: indexed.byId.get(item.id)!,
-    via: item.via,
-  }));
-  const types = raw.slice(1).map((item) => item.via!) ;
-  const blood = describeBlood(types, to);
-  const inLaw = inLawRelation(
-    types,
-    from,
-    to,
-    steps.map((step) => step.person),
-  );
-  const relation = blood ?? inLaw ?? coParents(types, to) ?? `родственник через ${types.length} связей`;
-  const dativeName = formatFio(from);
-
+  const { relation, steps } = labelPath(indexed, from, to, unwind(end));
   return {
     from,
     to,
     relation,
-    sentence: `${formatFio(to)} — ${relation} для ${dativeName}.`,
+    sentence: `${formatFio(from)} → ${formatFio(to)} — ${relation}.`,
     steps,
   };
 }
@@ -282,42 +278,6 @@ export type KinshipLookup = KinshipResult & {
   alternates: KinshipPath[];
 };
 
-function usesSpouse(path: { steps: KinshipStep[] }): boolean {
-  return path.steps.some((step) => step.via === "spouse");
-}
-
-function stepCount(path: { steps: KinshipStep[] }): number {
-  return Math.max(0, path.steps.length - 1);
-}
-
-function isNamedRelation(relation: string): boolean {
-  return !relation.startsWith("родственник через");
-}
-
-export function splitAlternatePaths(
-  primary: { relation: string; steps: KinshipStep[] },
-  alternates: KinshipPath[],
-): { close: KinshipPath | null; extra: KinshipPath[] } {
-  const primarySpouse = usesSpouse(primary);
-  const maxLen = stepCount(primary) + 2;
-  const candidates = alternates.filter((path) => {
-    if (usesSpouse(path) === primarySpouse) return false;
-    if (path.relation === primary.relation) return false;
-    return stepCount(path) <= maxLen;
-  });
-  const named = candidates.filter((path) => isNamedRelation(path.relation));
-  const close =
-    [...named].sort((a, b) => stepCount(a) - stepCount(b))[0] ?? null;
-  return {
-    close,
-    extra: alternates.filter((path) => path !== close),
-  };
-}
-
-export function pathUsesSpouse(path: { steps: KinshipStep[] }): boolean {
-  return usesSpouse(path);
-}
-
 export type DoubledAncestor = {
   person: PersonDTO;
   pathCount: number;
@@ -338,17 +298,55 @@ function labelPath(
     via: item.via,
   }));
   const types = raw.slice(1).map((item) => item.via!);
-  const blood = describeBlood(types, to);
-  const inLaw = inLawRelation(
-    types,
-    from,
-    to,
-    steps.map((step) => step.person),
-  );
-  return {
-    relation: blood ?? inLaw ?? coParents(types, to) ?? `родственник через ${types.length} связей`,
-    steps,
-  };
+  const pattern = types.join("-");
+  const relation = pattern === "parent-child"
+    ? siblingLabel(indexed, from, to)
+    : pattern === "child-parent"
+      ? byGender(to.gender, "отец общего ребёнка", "мать общего ребёнка")
+      : describeBlood(types, to) ??
+        inLawRelation(types, from, to, steps.map(step => step.person)) ??
+        `цепочка связей (${types.length})`;
+  return { relation, steps };
+}
+
+// Ищем линии по родителям отдельно. Брак не исключает общего предка.
+function ancestorPaths(graph: IndexedGraph, start: string) {
+  const paths = new Map<string, string[][]>();
+  const queue = [[start]];
+  for (let i = 0; i < queue.length; i++) {
+    const path = queue[i];
+    const id = path[path.length - 1];
+    const routes = paths.get(id) ?? [];
+    if (routes.length >= MAX_PATHS) continue;
+    routes.push(path);
+    paths.set(id, routes);
+    for (const parent of graph.parentsOf.get(id) ?? []) {
+      if (queue.length < MAX_INSPECTED && !path.includes(parent)) queue.push([...path, parent]);
+    }
+  }
+  return paths;
+}
+
+function sharedAncestorPaths(graph: IndexedGraph, from: string, to: string) {
+  const left = ancestorPaths(graph, from);
+  const right = ancestorPaths(graph, to);
+  const paths: string[][] = [];
+  let checked = 0;
+  outer: for (const [ancestor, routes] of left) {
+    for (const a of routes) {
+      for (const b of right.get(ancestor) ?? []) {
+        if (++checked > MAX_INSPECTED) break outer;
+        const ids = [...a, ...b.slice(0, -1).reverse()];
+        if (new Set(ids).size !== ids.length) continue;
+        paths.push(ids);
+        if (paths.length >= MAX_INSPECTED) break outer;
+      }
+    }
+  }
+  return paths.sort((a,b) => a.length - b.length).map(ids =>
+    ids.map((id, i): {id: string; via: KinStepType | null} => ({
+      id, via: i === 0 ? null : graph.parentsOf.get(ids[i-1])?.includes(id) ? "parent" : "child",
+    })));
 }
 
 function pathSequenceKey(ids: string[]): string {
@@ -374,9 +372,8 @@ function collectSimplePaths(
   const seenSet = new Set<string>();
   let inspected = 0;
 
-  while (queue.length > 0 && found.length < MAX_PATHS && inspected < MAX_INSPECTED) {
-    const current = queue.shift()!;
-    inspected += 1;
+  while (inspected < queue.length && found.length < MAX_PATHS) {
+    const current = queue[inspected++];
     const lastId = current.ids[current.ids.length - 1];
     const steps = current.ids.length - 1;
 
@@ -395,6 +392,7 @@ function collectSimplePaths(
     if (steps >= MAX_PATH_STEPS) continue;
     const inPath = new Set(current.ids);
     for (const next of neighbors(indexed, lastId)) {
+      if (queue.length >= MAX_INSPECTED) break;
       if (inPath.has(next.id)) continue;
       queue.push({
         ids: [...current.ids, next.id],
@@ -454,9 +452,12 @@ export function findAllKinshipPaths(
     path.steps.map((step) => ({ id: step.person.id, via: step.via }));
   const seenLines = new Set([lineKey(primary.relation, asRaw(primary))]);
 
-  for (const raw of collectSimplePaths(indexed, fromId, toId)) {
+  const bloodPaths = sharedAncestorPaths(indexed, fromId, toId);
+  const otherPaths = collectSimplePaths(indexed, fromId, toId)
+    .filter(path => !hasShortcut(indexed, path.map(step => step.id)));
+  for (const raw of [...bloodPaths, ...otherPaths]) {
     const ids = raw.map((item) => item.id);
-    if (hasShortcut(indexed, ids)) continue;
+
     if (pathSequenceKey(ids) === primaryKey || pathSetKey(ids) === primarySet) {
       continue;
     }

@@ -64,6 +64,7 @@ export function TreeWorkspace({
   owner = false,
   canEdit = true,
   pendingRequest = null,
+  initialLine = 0,
   kinWith = null,
   me = { loggedIn: false, isMe: false, canClaim: false },
   openRole = null,
@@ -81,6 +82,7 @@ export function TreeWorkspace({
   /** Заявка на удаление или слияние этого человека, ждущая подтверждения. */
   pendingRequest?: { kind: string; requestedByName: string; reason: string } | null;
   /** Открыть сразу родство с этим человеком (ссылка «Показать на карте»). */
+  initialLine?: number;
   kinWith?: PersonDTO | null;
   /** Связан ли этот человек с аккаунтом того, кто смотрит. */
   me?: { loggedIn: boolean; isMe: boolean; canClaim: boolean };
@@ -154,7 +156,8 @@ export function TreeWorkspace({
     lines: KinshipPath[];
     error: string;
   }>({ key: "", lines: [], error: "" });
-  const [lineChoice, setLineChoice] = useState({ key: "", index: 0 });
+  const [lineChoice, setLineChoice] = useState({ key: pairKey, index: initialLine });
+  if (lineChoice.key !== pairKey) setLineChoice({ key: pairKey, index: 0 });
 
   useEffect(() => {
     if (!pairKey) return;
@@ -188,7 +191,7 @@ export function TreeWorkspace({
 
   const kinReady = kinData.key === pairKey;
   const kinLines = kinReady ? kinData.lines : [];
-  const lineIndex = lineChoice.key === pairKey ? lineChoice.index % Math.max(1, kinLines.length) : 0;
+  const lineIndex = lineChoice.key === pairKey && kinLines[lineChoice.index] ? lineChoice.index : 0;
   const kinLine = kinLines[lineIndex] ?? null;
   const kinRoute = useMemo(
     () => kinLine?.steps.map((step) => ({ id: step.person.id, via: step.via })) ?? null,
@@ -653,7 +656,8 @@ export function TreeWorkspace({
             error={kinReady ? kinData.error : ""}
             lines={kinLines}
             lineIndex={lineIndex}
-            onNextLine={() => setLineChoice({ key: pairKey, index: lineIndex + 1 })}
+            myId={myId}
+            onLine={index => setLineChoice({ key: pairKey, index })}
             offMap={false}
             onClose={() => setKinOpen(false)}
           />

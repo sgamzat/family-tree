@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { KinshipLines } from "@/components/kinship-lines";
+import { useId, useState } from "react";
 import { PersonTile } from "@/components/person-tile";
 import { stepCaption, type KinshipPath } from "@/lib/kinship";
 import { formatFio, type PersonDTO } from "@/lib/names";
@@ -20,6 +21,7 @@ function Slot({
   excludeId?: string;
   onChange: (person: PersonDTO | null) => void;
 }) {
+  const listId = useId();
   const [query, setQuery] = useState("");
   const { hits, loading } = usePersonSearch({
     query,
@@ -61,6 +63,7 @@ function Slot({
           autoCapitalize="words"
           spellCheck={false}
           role="combobox"
+          aria-controls={showList ? listId : undefined}
           aria-expanded={showList}
           aria-autocomplete="list"
           placeholder={active ? "нажмите на карте или введите имя" : "имя"}
@@ -69,7 +72,7 @@ function Slot({
         />
       </label>
       {showList ? (
-        <div className="picker-results kin-slot-results">
+        <div id={listId} className="picker-results kin-slot-results">
           {loading && hits.length === 0 ? (
             <p className="px-1 text-sm text-[var(--muted)]">Ищем…</p>
           ) : null}
@@ -106,7 +109,8 @@ export function KinshipBar({
   error,
   lines,
   lineIndex,
-  onNextLine,
+  onLine,
+  myId,
   offMap,
   onClose,
 }: {
@@ -119,11 +123,17 @@ export function KinshipBar({
   error: string;
   lines: KinshipPath[];
   lineIndex: number;
-  onNextLine: () => void;
+  onLine: (index: number) => void;
+  myId?: string | null;
   offMap: boolean;
   onClose: () => void;
 }) {
   const line = lines[lineIndex] ?? null;
+  const sharedParent = line && ["брат", "сестра"].includes(line.relation)
+    ? line.steps[1]?.person : null;
+  const personal = line && first?.id === myId &&
+    !/^(цепочка|супруг\(а\))|общего ребёнка/.test(line.relation);
+  const masculine = second?.gender === "male" || /^(предок|потомок)/.test(line?.relation ?? "");
   const hint = !first
     ? "Нажмите на первого человека на карте или введите имя."
     : !second
@@ -168,9 +178,15 @@ export function KinshipBar({
       {line && first && second ? (
         <div className="kin-result">
           <p className="kin-relation">
-            <span className="serif">{second.firstName}</span> — {line.relation} для{" "}
-            {first.firstName}
+            {personal
+              ? `${second.firstName} — ${masculine ? "ваш" : "ваша"} ${line.relation}`
+              : `${first.firstName} → ${second.firstName} · ${line.relation}`}
           </p>
+          {sharedParent && (
+            <p className="kin-hint">
+              {sharedParent.gender === "male" ? "Общий отец" : "Общая мать"} — {sharedParent.firstName}
+            </p>
+          )}
           <ol className="kin-chain">
             {line.steps.map((step, index) => (
               <li key={`${step.person.id}-${index}`}>
@@ -183,17 +199,8 @@ export function KinshipBar({
             ))}
           </ol>
           <div className="kin-actions">
-            {lines.length > 1 ? (
-              <button
-                type="button"
-                className="kin-next"
-                title="Эти двое связаны сразу несколькими линиями — так бывает при близких браках"
-                onClick={onNextLine}
-              >
-                Ещё линия · {lineIndex + 1} из {lines.length}
-              </button>
-            ) : null}
-            <Link href={`/kinship?from=${first.id}&to=${second.id}`} className="kin-link">
+            <KinshipLines lines={lines} index={lineIndex} onChange={onLine} />
+            <Link href={`/kinship?from=${first.id}&to=${second.id}&line=${lineIndex}`} className="kin-link">
               Подробнее
             </Link>
           </div>

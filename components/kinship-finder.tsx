@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { KinshipLines } from "@/components/kinship-lines";
 import { useEffect, useState } from "react";
 import { PersonPicker } from "@/components/person-picker";
 import { PersonTile } from "@/components/person-tile";
 import { api } from "@/lib/api";
 import type { PersonDTO } from "@/lib/names";
 import {
-  pathUsesSpouse,
-  splitAlternatePaths,
   stepCaption,
   type KinshipLookup,
-  type KinshipPath,
   type KinshipStep,
 } from "@/lib/kinship";
 
@@ -20,23 +18,15 @@ function KinshipPathView({
   to,
   relation,
   steps,
-  compact,
 }: {
   from: PersonDTO;
   to: PersonDTO;
   relation: string;
   steps: KinshipStep[];
-  compact?: boolean;
 }) {
   return (
-    <div
-      className={
-        compact
-          ? "grid gap-2"
-          : "grid gap-3 rounded-2xl border border-[var(--line)] bg-white p-4"
-      }
-    >
-      <p className={compact ? "font-medium" : "text-lg font-semibold"}>{relation}</p>
+    <div className="grid gap-3 rounded-2xl border border-[var(--line)] bg-white p-4">
+      <p className="text-lg font-semibold">{relation}</p>
       <ol className="grid gap-2">
         {steps.map((step, index) => (
           <li key={`${step.person.id}-${index}`} className="grid gap-1">
@@ -57,32 +47,12 @@ function KinshipPathView({
   );
 }
 
-function AlternatePath({
-  from,
-  to,
-  path,
-  compact,
-}: {
-  from: PersonDTO;
-  to: PersonDTO;
-  path: KinshipPath;
-  compact?: boolean;
-}) {
-  return (
-    <KinshipPathView
-      from={from}
-      to={to}
-      relation={path.relation}
-      steps={path.steps}
-      compact={compact}
-    />
-  );
-}
-
 export function KinshipFinder({
+  initialLine = 0,
   initialFrom,
   initialTo,
 }: {
+  initialLine?: number;
   initialFrom?: PersonDTO | null;
   initialTo?: PersonDTO | null;
 }) {
@@ -90,23 +60,20 @@ export function KinshipFinder({
   const [to, setTo] = useState<PersonDTO | null>(initialTo ?? null);
   const [result, setResult] = useState<KinshipLookup | null>(null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [choice, setChoice] = useState(initialLine);
+  const loading = Boolean(from && to && !result && !error);
+
+  function resetResult() {
+    setChoice(0);
+    setResult(null);
+    setError("");
+  }
 
   useEffect(() => {
-    if (!from || !to) {
-      setResult(null);
-      setError("");
-      setLoading(false);
-      return;
-    }
-
+    if (!from || !to) return;
     const fromId = from.id;
     const toId = to.id;
     let cancelled = false;
-    setLoading(true);
-    setError("");
-    setResult(null);
-
     void api<KinshipLookup | { error: string }>(
       `/api/kinship?from=${fromId}&to=${toId}`,
     )
@@ -121,9 +88,6 @@ export function KinshipFinder({
       .catch((err) => {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : "Не удалось найти связь");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
       });
 
     return () => {
@@ -131,78 +95,33 @@ export function KinshipFinder({
     };
   }, [from, to]);
 
-  const split = result
-    ? splitAlternatePaths(
-        { relation: result.relation, steps: result.steps },
-        result.alternates,
-      )
-    : null;
+  const lines = result && result.from.id === from?.id && result.to.id === to?.id
+    ? [result, ...result.alternates] : [];
+  const index = lines[choice] ? choice : 0;
+  const line = lines[index];
 
   return (
     <div className="grid gap-5">
       <PersonPicker
         label="Для кого"
         value={from}
-        onChange={setFrom}
+        onChange={person => { resetResult(); setFrom(person); }}
         excludeId={to?.id}
       />
       <PersonPicker
         label="Кем приходится"
         value={to}
-        onChange={setTo}
+        onChange={person => { resetResult(); setTo(person); }}
         excludeId={from?.id}
       />
       {loading ? <p className="text-sm text-[var(--muted)]">Ищем связь…</p> : null}
       {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-      {result && split ? (
+      {result && line ? (
         <div className="grid gap-4">
-          <Link
-            href={`/people/${result.from.id}?kin=${result.to.id}`}
-            className="btn-secondary text-center"
-          >
-            Показать на карте
-          </Link>
-          <KinshipPathView
-            from={result.from}
-            to={result.to}
-            relation={result.relation}
-            steps={result.steps}
-          />
-          {split.close ? (
-            <div className="grid gap-2">
-              <div>
-                <h2 className="text-sm font-medium uppercase tracking-wide text-[var(--muted)]">
-                  {pathUsesSpouse(split.close) ? "Через брак" : "Кровная линия"}
-                </h2>
-                <p className="mt-1 text-sm text-[var(--muted)]">
-                  При близких браках люди связаны сразу несколькими линиями.
-                </p>
-              </div>
-              <AlternatePath
-                from={result.from}
-                to={result.to}
-                path={split.close}
-              />
-            </div>
-          ) : null}
-          {split.extra.length > 0 ? (
-            <details className="kin-more">
-              <summary>
-                Ещё {split.extra.length === 1 ? "одна линия" : `линии (${split.extra.length})`}
-              </summary>
-              <div className="mt-3 grid gap-4">
-                {split.extra.map((path, index) => (
-                  <AlternatePath
-                    key={`${path.relation}-${index}`}
-                    from={result.from}
-                    to={result.to}
-                    path={path}
-                    compact
-                  />
-                ))}
-              </div>
-            </details>
-          ) : null}
+          <KinshipLines lines={lines} index={index} onChange={setChoice} />
+          <Link href={`/people/${result.from.id}?kin=${result.to.id}&line=${index}`}
+            className="btn-secondary text-center">Показать на древе</Link>
+          <KinshipPathView from={result.from} to={result.to} relation={line.relation} steps={line.steps} />
         </div>
       ) : null}
     </div>

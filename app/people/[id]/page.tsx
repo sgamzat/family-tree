@@ -12,11 +12,11 @@ export default async function PersonPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ kin?: string; add?: string; edit?: string; view?: string }>;
+  searchParams: Promise<{ line?: string; kin?: string; add?: string; edit?: string; view?: string }>;
 }) {
   const { id } = await params;
   const user = await pageUser(`/people/${id}`);
-  const { kin, add, edit, view } = await searchParams;
+  const { kin, line, add, edit, view } = await searchParams;
   const family = await getFamily(id);
   if (!family) notFound();
   const kinWith = kin && kin !== id ? ((await getFamily(kin))?.person ?? null) : null;
@@ -40,7 +40,7 @@ export default async function PersonPage({
 
   return (
     <TreeWorkspace
-      key={`${id}|${kinWith?.id ?? ""}`}
+      key={`${id}|${kinWith?.id ?? ""}|${line ?? ""}`}
       myId={user.personId}
       family={family}
       graph={graph}
@@ -48,6 +48,7 @@ export default async function PersonPage({
       owner={user.role === "owner"}
       canEdit={editor}
       pendingRequest={pendingRequest}
+      initialLine={Number(line || 0)}
       kinWith={kinWith}
       me={me}
       openRole={editor ? openRole : null}
