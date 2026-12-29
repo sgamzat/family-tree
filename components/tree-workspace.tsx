@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { RelativeMenu, type RelativeChoice } from "@/components/relative-menu";
 import { AddRelativeSheet } from "@/components/add-relative-sheet";
 import { CensusStamp } from "@/components/census-stamp";
 import { EditPersonSheet } from "@/components/edit-person-sheet";
@@ -108,7 +109,14 @@ export function TreeWorkspace({
     setMode(value);
   }
   const [role, setRole] = useState<RelationRole | null>(openRole);
-  const [sibling, setSibling] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [choice, setChoice] = useState<RelativeChoice | null>(null);
+  const [repeatParent, setRepeatParent] = useState<PersonDTO | null>(null);
+  function closeRelative() {
+    setRole(null);
+    setChoice(null);
+    setRepeatParent(null);
+  }
   const [sheetRound, setSheetRound] = useState(0);
   const [editing, setEditing] = useState(openEdit);
   const [claimBusy, setClaimBusy] = useState(false);
@@ -238,18 +246,15 @@ export function TreeWorkspace({
     }
   }
 
-  const siblingParent = family.father ?? family.mother;
-  const siblingFamily = siblingParent
-    ? {
-        ...family,
-        person: siblingParent,
-        spouses: [family.father, family.mother].filter(
-          (person): person is PersonDTO =>
-            person != null && person.id !== siblingParent.id,
-        ),
-        children: [family.person, ...family.siblings],
-      }
-    : family;
+  const shared = choice?.shared;
+  const siblingParent = shared === "mother" ? family.mother : shared ? family.father : null;
+  const targetFamily = siblingParent ? {
+    ...family, person: siblingParent, father: null, mother: null, spouses: [],
+    children: [family.person, ...family.siblings], siblings: [],
+  } : family;
+  const addButton = canEdit && (
+    <button className="relative-add" type="button" onClick={() => setMenu(true)}>＋ Добавить родственника</button>
+  );
 
   const years = personYears(family.person);
   const clanHint = family.clan.computed
@@ -417,7 +422,6 @@ export function TreeWorkspace({
                 type="button"
                 className="echo-line-action"
                 onClick={() => {
-                  setSibling(false);
                   setRole("child");
                 }}
               >
@@ -489,46 +493,13 @@ export function TreeWorkspace({
       </div>
       <div>
       {ask}
+      {addButton}
       {familyList}
       {(canEdit || keeper) && (
       <details className="person-manage">
       <summary>Управление карточкой</summary>
       {canEdit ? (
       <div className="echo-actions">
-        <button type="button" onClick={() => setRole("spouse")}>
-          {family.person.gender === "male" ? "Добавить супругу" : "Добавить супруга"}
-        </button>
-        <button
-          type="button"
-          disabled={!siblingParent}
-          title={siblingParent ? undefined : "Сначала укажите отца или мать"}
-          onClick={() => {
-            if (!siblingParent) return;
-            setSibling(true);
-            setRole("child");
-          }}
-        >
-          Добавить брата или сестру
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setSibling(false);
-            setRole("child");
-          }}
-        >
-          Добавить ребёнка
-        </button>
-        {family.father ? null : (
-          <button type="button" onClick={() => setRole("father")}>
-            Добавить отца
-          </button>
-        )}
-        {family.mother ? null : (
-          <button type="button" onClick={() => setRole("mother")}>
-            Добавить мать
-          </button>
-        )}
         <button type="button" className="is-quiet" onClick={() => setEditing(true)}>
           Изменить карточку
         </button>
@@ -752,28 +723,35 @@ export function TreeWorkspace({
         <p>{[myId === personId && "Это вы", years, clanHint].filter(Boolean).join(" · ")}</p>
         <div className="person-buttons">
           {ask}
+          {addButton}
           <button ref={moreRef} type="button" onClick={() => setPane("card")}>Подробнее</button>
         </div>
         {familyList}
       </aside>
       {pane === "card" && panel}
 
+      {menu && <RelativeMenu family={family} onClose={() => setMenu(false)} onChoose={next => {
+        setMenu(false);
+        setChoice(next);
+        setRole(next.role);
+      }} />}
       {role ? (
         <AddRelativeSheet
           key={`${role}-${sheetRound}`}
-          personId={sibling && siblingParent ? siblingParent.id : personId}
+          personId={targetFamily.person.id}
           role={role}
-          family={sibling && siblingParent ? siblingFamily : family}
-          onClose={() => {
-            setRole(null);
-            setSibling(false);
-          }}
+          family={targetFamily}
+          initialGender={choice?.gender}
+          siblingOf={shared ? family.person : undefined}
+          initialParent={shared === "both" ? family.mother : repeatParent}
+          onClose={closeRelative}
           onSaved={() => {
-            setRole(null);
-            setSibling(false);
+            closeRelative();
             setPane("tree");
           }}
-          onAgain={(next) => {
+          onAgain={(next, parent) => {
+            setChoice(null);
+            setRepeatParent(parent ?? null);
             setRole(next);
             setSheetRound((round) => round + 1);
           }}

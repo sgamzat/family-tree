@@ -82,6 +82,9 @@ export default async function AdminPage() {
           ·{" "}
           <Link href="/admin/requests" className="text-[var(--accent)]">
             Подтверждения
+          </Link>{" · "}
+          <Link href="/admin/marriages" className="text-[var(--accent)]">
+            Проверка браков
           </Link>
         </p>
       </div>

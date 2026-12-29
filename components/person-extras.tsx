@@ -30,16 +30,6 @@ export function PersonExtras({ value, onChange, clans, onClanCreated, founderId 
           placeholder="Магомет, Мухаммад — через запятую"
         />
       </label>
-      <label className="person-field">
-        <span>Откуда известно</span>
-        <textarea
-          className="field"
-          rows={2}
-          value={value.sourceNote}
-          onChange={(event) => patch({ sourceNote: event.target.value })}
-          placeholder="Так рассказывала бабушка; запись в книге"
-        />
-      </label>
       {clans && onClanCreated ? (
         <ClanSelect
           value={value.claimedClanId}

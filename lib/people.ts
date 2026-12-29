@@ -2,6 +2,7 @@ import "server-only";
 
 import { Prisma, type Person } from "@prisma/client";
 import { dropAccountLink } from "@/lib/accounts";
+import { applyMarriage } from "@/lib/parent-marriages";
 import { writeChangeLog } from "@/lib/changelog";
 import { computeClanFromGraph, listClans, resolvePersonClan, listClansFoundedBy, toClanDto } from "@/lib/clan";
 import { prisma } from "@/lib/db";
@@ -639,14 +640,42 @@ function orderedPair(a: string, b: string): [string, string] {
   return a < b ? [a, b] : [b, a];
 }
 
+async function attachParent(tx: Prisma.TransactionClient, parent: Person, childId: string, sourceNote: string) {
+  if (parent.id === childId) throw new Error("Человек не может быть своим родителем");
+  const links = await tx.parentChild.findMany({ where: { childId }, include: { parent: true } });
+  if (links.some(link => link.parentId === parent.id)) return false;
+  if (links.length >= 2 || links.some(link => link.parent.gender === parent.gender)) {
+    throw new Error(parent.gender === "male" ? "Уже указан другой отец" : "Уже указана другая мать");
+  }
+  const ancestors = await tx.$queryRaw<{ id: string }[]>`
+    WITH RECURSIVE ancestors(id) AS (
+      SELECT parentId FROM ParentChild WHERE childId = ${parent.id}
+      UNION
+      SELECT p.parentId FROM ParentChild p JOIN ancestors a ON p.childId = a.id
+    ) SELECT id FROM ancestors WHERE id = ${childId} LIMIT 1`;
+  if (ancestors.length) throw new Error("Нельзя указать потомка в качестве родителя");
+  await tx.parentChild.create({ data: { parentId: parent.id, childId, sourceNote } });
+  return true;
+}
+
 export async function addRelation(options: {
   personId: string;
   role: RelationRole;
   existingPersonId?: string;
   newPerson?: PersonInput;
+  marriageWith?: string;
+  markMarried?: boolean;
+  siblingOfId?: string;
+  secondParentId?: string;
+  newParent?: PersonInput;
   sourceNote?: string;
   namesakeOf?: string[];
-}): Promise<FamilyDTO> {
+}): Promise<FamilyDTO & { linkedId: string; selectedParent: PersonDTO | null }> {
+  if (options.secondParentId && options.newParent) throw new Error("Выберите одного второго родителя");
+  if ((options.secondParentId || options.newParent) && options.role !== "child") {
+    throw new Error("Второй родитель указывается при добавлении ребёнка");
+  }
+  if (options.newParent) await assertClaimedClan(options.newParent.claimedClanId);
   const person = await prisma.person.findUnique({
     where: { id: options.personId },
     include: {
@@ -691,24 +720,6 @@ export async function addRelation(options: {
         options.role === "father" ? "Отец уже указан" : "Мать уже указана",
       );
     }
-  } else if (options.role === "child" && existingRelative) {
-    const childParents = await prisma.parentChild.findMany({
-      where: { childId: existingRelative.id },
-      include: { parent: true },
-    });
-    if (childParents.some((link) => link.parentId === person.id)) {
-      throw new Error("Этот ребёнок уже указан");
-    }
-    if (childParents.some((link) => link.parent.gender === person.gender)) {
-      throw new Error(
-        person.gender === "male"
-          ? `У ${formatFio(existingRelative)} уже указан отец`
-          : `У ${formatFio(existingRelative)} уже указана мать`,
-      );
-    }
-    if (childParents.length >= 2) {
-      throw new Error("У человека уже указаны оба родителя");
-    }
   } else if (options.role === "spouse" && existingRelative) {
     const [personAId, personBId] = orderedPair(person.id, existingRelative.id);
     const marriage = await prisma.marriage.findUnique({
@@ -719,8 +730,19 @@ export async function addRelation(options: {
 
   const sourceNote = options.sourceNote ?? "";
 
+  let linked;
   try {
-    await prisma.$transaction(async (tx) => {
+    linked = await prisma.$transaction(async (tx) => {
+      const second = options.newParent
+        ? await tx.person.create({ data: {
+            ...personScalarData(options.newParent),
+            aliases: { create: aliasCreates(options.newParent) },
+          }, include: { aliases: true } })
+        : options.secondParentId
+          ? await tx.person.findUnique({ where: { id: options.secondParentId }, include: { aliases: true } })
+          : null;
+      if (options.secondParentId && !second) throw new Error("Второй родитель не найден");
+      if (second && second.gender === person.gender) throw new Error("Проверьте пол второго родителя");
       const relative =
         existingRelative ??
         (await tx.person.create({
@@ -731,16 +753,35 @@ export async function addRelation(options: {
         }));
 
       if (options.role === "father" || options.role === "mother") {
-        await tx.parentChild.create({
-          data: { parentId: relative.id, childId: person.id, sourceNote },
-        });
+        if (!await attachParent(tx, relative, person.id, sourceNote)) throw new Error("Родитель уже указан");
       } else if (options.role === "child") {
-        await tx.parentChild.create({
-          data: { parentId: person.id, childId: relative.id, sourceNote },
-        });
+        if (options.siblingOfId) {
+          if (options.siblingOfId === relative.id) throw new Error("Выберите другого человека");
+          const original = await tx.parentChild.findMany({ where: { childId: options.siblingOfId } });
+          const shared = new Set(original.map(link => link.parentId));
+          if (!shared.has(person.id) || (second && !shared.has(second.id))) {
+            throw new Error("Обновите карточку и проверьте общих родителей");
+          }
+          if (!second && existingRelative) {
+            const current = await tx.parentChild.findMany({ where: { childId: relative.id } });
+            if (current.some(link => link.parentId !== person.id && shared.has(link.parentId))) {
+              throw new Error("Уже есть другой общий родитель. Выберите обоих родителей.");
+            }
+          }
+        }
+        const firstAdded = await attachParent(tx, person, relative.id, sourceNote);
+        const secondAdded = second && await attachParent(tx, second, relative.id, sourceNote);
+        if (!firstAdded && !secondAdded) throw new Error("Этот ребёнок уже указан");
       } else {
         const [personAId, personBId] = orderedPair(person.id, relative.id);
         await tx.marriage.create({ data: { personAId, personBId, sourceNote } });
+      }
+
+      if (options.marriageWith && options.role !== "spouse") {
+        const child = options.role === "child";
+        const expected = options.marriageWith === "new" && options.newParent ? second!.id : options.marriageWith;
+        await applyMarriage(tx, child ? relative.id : person.id, child ? person.id : relative.id,
+          expected, options.markMarried === true);
       }
 
       await writeChangeLog(tx, {
@@ -749,12 +790,14 @@ export async function addRelation(options: {
         payload: {
           role: options.role,
           relativeId: relative.id,
+          ...(second ? { secondParentId: second.id, parentCreated: !!options.newParent } : {}),
           created: !existingRelative,
           ...(!existingRelative && options.namesakeOf?.length
             ? { namesakeOf: options.namesakeOf }
             : {}),
         },
       });
+      return { linkedId: relative.id, selectedParent: second ? toDto(second) : null };
     });
   } catch (error) {
     if (
@@ -768,7 +811,7 @@ export async function addRelation(options: {
 
   const family = await getFamily(person.id);
   if (!family) throw new Error("Не удалось загрузить семью");
-  return family;
+  return { ...family, ...linked };
 }
 
 export async function unlinkRelation(options: {

@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { PersonPicker } from "@/components/person-picker";
 import { PersonExtras } from "@/components/person-extras";
 import { PersonFields, emptyPersonForm, formToInput, splitDate } from "@/components/person-fields";
 import { Sheet } from "@/components/sheet";
 import { MatchPanel } from "@/components/match-panel";
+import { useMarriageChoice } from "@/components/marriage-choice";
 import { api } from "@/lib/api";
 import {
+  formatFio,
   genitive,
   parsePersonInput,
+  patronymicFromName,
   relativeYearWarning,
   suggestRelativeNames,
   type FamilyDTO,
@@ -27,7 +31,10 @@ type Props = {
   onClose: () => void;
   onSaved: () => void;
   /** «Продолжить»: добавить ещё одного родственника тому же человеку. */
-  onAgain?: (role: RelationRole) => void;
+  onAgain?: (role: RelationRole, parent?: PersonDTO | null) => void;
+  initialGender?: Gender;
+  initialParent?: PersonDTO | null;
+  siblingOf?: PersonDTO;
 };
 
 function defaultGender(role: RelationRole, personGender: Gender): Gender {
@@ -85,7 +92,7 @@ function nextSteps(role: RelationRole, saved: PersonDTO, family: FamilyDTO): Nex
     if (role === "father" && !family.mother) steps.push({ label: `Мать ${genitive(anchor.firstName, anchor.gender)}`, again: "mother" });
     if (role === "mother" && !family.father) steps.push({ label: `Отец ${genitive(anchor.firstName, anchor.gender)}`, again: "father" });
   } else if (role === "child") {
-    steps.push({ label: `Ещё ребёнок ${genitive(anchor.firstName, anchor.gender)}`, again: "child" });
+    steps.push({ label: `Добавить ещё одного ребёнка`, again: "child" });
     steps.push({ label: `${saved.gender === "male" ? "Жена" : "Муж"} ${of}`, href: `/people/${saved.id}?add=spouse` });
     steps.push({ label: `Дети ${of}`, href: `/people/${saved.id}?add=child` });
   } else {
@@ -95,15 +102,36 @@ function nextSteps(role: RelationRole, saved: PersonDTO, family: FamilyDTO): Nex
   return steps;
 }
 
-export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onAgain }: Props) {
+export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onAgain,
+  initialGender: chosenGender, initialParent, siblingOf }: Props) {
   const router = useRouter();
-  const genderLocked = role === "father" || role === "mother";
-  const maleSpouse = family.spouses.find((spouse) => spouse.gender === "male") ?? null;
-  const initialGender = defaultGender(role, family.person.gender);
-  const suggested = suggestRelativeNames(role, family.person, {
-    childGender: initialGender,
-    spouse: maleSpouse,
+  const genderLocked = !!chosenGender || role === "father" || role === "mother";
+  const initialGender = chosenGender ?? defaultGender(role, family.person.gender);
+  const [existing, setExisting] = useState(false);
+  const [picked, setPicked] = useState<PersonDTO | null>(null);
+  const [second, setSecond] = useState<PersonDTO | null>(initialParent ?? null);
+  const [parentMode, setParentMode] = useState(initialParent ? "selected" : "none");
+  const [parentName, setParentName] = useState("");
+  const [confirmedName, setConfirmedName] = useState("");
+  const parentGender = family.person.gender === "male" ? "female" : "male";
+  const parentLabel = parentGender === "female" ? "Мать" : "Отец";
+  const [saved, setSaved] = useState<PersonDTO | null>(null);
+  const marriage = useMarriageChoice(saved ? "" : personId, role, existing ? picked?.id : undefined,
+    second?.id, parentMode === "new" && !!parentName.trim());
+  const parentSearch = usePersonSearch({
+    firstName: parentName, gender: parentGender, match: true, enabled: parentMode === "new",
   });
+  const parentPending = parentMode === "new" && (!parentName.trim() || parentSearch.loading ||
+    (parentSearch.hits.length > 0 && confirmedName !== parentName));
+  function suggestions(gender: Gender, parent = second, mode = parentMode, name = parentName) {
+    const values = suggestRelativeNames(role, family.person, { childGender: gender, spouse: parent });
+    if (mode === "new" && parentGender === "male" && name.trim()) {
+      values.patronymic = patronymicFromName(name.trim(), gender);
+      values.hint = "Проверьте фамилию и отчество ребёнка.";
+    }
+    return values;
+  }
+  const suggested = suggestions(initialGender);
   const [form, setForm] = useState(() => ({
     ...emptyPersonForm(initialGender),
     lastName: suggested.lastName,
@@ -112,22 +140,25 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
   }));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<PersonDTO | null>(null);
-  const hint = suggestRelativeNames(role, family.person, {
-    childGender: form.gender,
-    spouse: maleSpouse,
-  }).hint;
+  const hint = suggestions(form.gender).hint;
+
+  function selectParent(mode: string, parent: PersonDTO | null, name = parentName) {
+    const next = suggestions(form.gender, parent, mode, name);
+    const prev = suggestions(form.gender);
+    setParentName(name);
+    setForm({ ...form,
+      lastName: form.lastName === prev.lastName ? next.lastName : form.lastName,
+      patronymic: form.patronymic === prev.patronymic ? next.patronymic : form.patronymic,
+    });
+    setSecond(parent);
+    setParentMode(mode);
+    setError("");
+  }
 
   function changeForm(next: typeof form) {
     if (role === "child" && next.gender !== form.gender) {
-      const previous = suggestRelativeNames(role, family.person, {
-        childGender: form.gender,
-        spouse: maleSpouse,
-      });
-      const updated = suggestRelativeNames(role, family.person, {
-        childGender: next.gender,
-        spouse: maleSpouse,
-      });
+      const previous = suggestions(form.gender);
+      const updated = suggestions(next.gender);
       setForm({
         ...next,
         lastName: form.lastName === previous.lastName ? updated.lastName : next.lastName,
@@ -150,7 +181,8 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
     return ids.filter((id): id is string => Boolean(id));
   }, [family]);
 
-  const { hits, loading } = usePersonSearch({
+  const { hits, loading, error: matchError } = usePersonSearch({
+    enabled: !existing,
     lastName: form.lastName,
     firstName: form.firstName,
     patronymic: form.patronymic,
@@ -174,16 +206,25 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
     form.gender,
   );
 
-  async function send(body: Record<string, unknown>, pickedId?: string) {
+  async function send(body: Record<string, unknown>) {
+    if (parentPending || (parentMode === "search" && !second)) {
+      setError("Выберите второго родителя или оставьте поле пустым через «Пока не указывать».");
+      return;
+    }
     setSaving(true);
     setError("");
     try {
-      const after = await api<FamilyDTO>("/api/relations", {
+      const after = await api<FamilyDTO & { linkedId: string; selectedParent: PersonDTO | null }>("/api/relations", {
         method: "POST",
-        body: JSON.stringify({ personId, role, ...body }),
+        body: JSON.stringify({
+          personId, role, ...body, ...marriage.fields, siblingOfId: siblingOf?.id, secondParentId: second?.id,
+          newParent: parentMode === "new" ? { gender: parentGender, firstName: parentName.trim() } : undefined,
+          sourceNote: form.sourceNote,
+        }),
       });
       router.refresh();
-      const person = findSaved(role, family, after, pickedId);
+      setSecond(after.selectedParent);
+      const person = findSaved(role, family, after, after.linkedId);
       if (person) setSaved(person);
       else onSaved();
     } catch (err) {
@@ -194,6 +235,10 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
   }
 
   function create() {
+    if (existing) {
+      if (picked) void send({ existingPersonId: picked.id });
+      return;
+    }
     if (unanswered) {
       setAttentionKey(nameKey);
       setError("");
@@ -222,7 +267,7 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
               : "Продолжим?"}
           </p>
           <ul className="added-next">
-            {nextSteps(role, saved, family).map((step) => (
+            {nextSteps(role, saved, family).filter(step => !step.again || (onAgain && !siblingOf)).map((step) => (
               <li key={step.label}>
                 {step.href ? (
                   <Link href={step.href} className="added-step" onClick={onSaved}>
@@ -233,7 +278,7 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
                   <button
                     type="button"
                     className="added-step"
-                    onClick={() => (onAgain && step.again ? onAgain(step.again) : onSaved())}
+                    onClick={() => (onAgain && step.again ? onAgain(step.again, role === "child" ? second : null) : onSaved())}
                   >
                     <span>{step.label}</span>
                     <span aria-hidden="true">+</span>
@@ -255,14 +300,81 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
     );
   }
 
+  const title = siblingOf
+    ? `${initialGender === "female" ? "Сестра" : "Брат"} · ${formatFio(siblingOf)}`
+    : chosenGender && role === "child"
+      ? `${chosenGender === "male" ? "Сын" : "Дочь"} · ${formatFio(family.person)}`
+      : sheetTitle(role, family.person);
+  const spouses = family.spouses.filter(p => p.gender === parentGender);
+  const otherWarning = second && role === "child"
+    ? relativeYearWarning(role, second, splitDate(form.born).year, splitDate(form.died).year, form.gender)
+    : "";
+  const wrongGender = existing && picked && genderLocked && picked.gender !== initialGender;
+  const parentSummary = [formatFio(family.person), second ? formatFio(second) :
+    parentMode === "new" ? parentName.trim() : ""].filter(Boolean).join(" и ");
   return (
-    <Sheet title={sheetTitle(role, family.person)} onClose={onClose}>
+    <Sheet title={title} onClose={onClose}>
+      <fieldset disabled={saving}>
+      <div className="relative-options is-grid">
+        <button aria-pressed={!existing} onClick={() => { setExisting(false); setError(""); }}>Новый человек</button>
+        <button aria-pressed={existing} onClick={() => { setExisting(true); setError(""); }}>Найти в древе</button>
+      </div>
+      {role === "child" && (
+        <div className="relative-parents">
+          {siblingOf ? <strong>Общие родители · {parentSummary}</strong> : <>
+            <span>{family.person.gender === "male" ? "Отец" : "Мать"} · {formatFio(family.person)}</span>
+            <label className="person-field">
+              <span>{parentLabel}</span>
+              <select className="field" value={parentMode === "selected" ? second?.id : parentMode}
+                onChange={event => {
+                  const value = event.target.value;
+                  const selected = spouses.find(p => p.id === value);
+                  selectParent(selected ? "selected" : value, selected ?? null);
+                }}>
+                <option value="none">Пока не указывать</option>
+                {spouses.map(p => <option key={p.id} value={p.id}>{formatFio(p)} {p.birthYear ?? ""}</option>)}
+                {second && !spouses.some(p => p.id === second.id) &&
+                  <option value={second.id}>{formatFio(second)}</option>}
+                <option value="search">Выбрать из древа</option>
+                <option value="new">Создать новую карточку</option>
+              </select>
+            </label>
+            {parentMode === "search" && <PersonPicker label={parentLabel} value={null} excludeId={personId}
+              onChange={p => {
+                if (p?.gender !== parentGender) return setError("Проверьте пол выбранного родителя");
+                selectParent("selected", p);
+              }} />}
+            {parentMode === "new" && <>
+              <label className="person-field">
+                <span>{parentGender === "male" ? "Имя отца" : "Имя матери"}</span>
+                <input className="field" value={parentName} onChange={event => selectParent("new", null, event.target.value)} />
+              </label>
+              <MatchPanel hits={parentSearch.hits} loading={parentSearch.loading} gender={parentGender}
+                saving={saving} dismissed={confirmedName === parentName} onPick={p => selectParent("selected", p)}
+                onDismiss={() => setConfirmedName(parentName)} onUndo={() => setConfirmedName("")} />
+              {parentSearch.error && <p>Не удалось проверить совпадения для родителя.</p>}
+            </>}
+          </>}
+        </div>
+      )}
+      {existing ? <>
+        <PersonPicker label="Выберите человека" value={picked} excludeId={personId} onChange={p => {
+          setPicked(p);
+          setError("");
+        }} />
+        {wrongGender && <p className="person-form-warning">Пол не соответствует выбранной роли.</p>}
+        <label className="person-field mt-3">
+          <span>Источник сведений о родстве (необязательно)</span>
+          <input className="field" value={form.sourceNote} onChange={e => setForm({...form, sourceNote: e.target.value})} />
+        </label>
+      </> : <>
+      <p className="person-form-hint">Достаточно имени и пола. Остальное можно заполнить позже.</p>
       {hint ? <p className="person-form-hint">{hint}</p> : null}
       <PersonFields
         value={form}
         onChange={changeForm}
         lockGender={genderLocked}
-        dateWarning={warning}
+        dateWarning={[warning, otherWarning].filter(Boolean).join(" ")}
         afterName={
           <MatchPanel
             hits={hits}
@@ -271,23 +383,31 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
             saving={saving}
             dismissed={dismissed}
             attention={attentionKey === nameKey && unanswered}
-            onPick={(hit) => void send({ existingPersonId: hit.id }, hit.id)}
+            onPick={hit => { setPicked(hit); setExisting(true); setError(""); }}
             onDismiss={() => setDismissKey(nameKey)}
             onUndo={() => setDismissKey("")}
           />
         }
         extras={<PersonExtras value={form} onChange={setForm} />}
       />
+      {matchError && <p className="person-form-warning">Не удалось проверить совпадения.</p>}
+      </>}
+      {marriage.control}
       <div className="person-form-submit">
-        {attentionKey === nameKey && unanswered ? (
+        {role === "child" && <p className="person-form-hint">
+          {existing ? (picked ? formatFio(picked) : "Ребёнок") : form.firstName || "Ребёнок"} · {parentSummary}
+          {!second && !existing && parentMode === "none" && ". Добавится связь только с одним родителем."}
+        </p>}
+        {!existing && attentionKey === nameKey && unanswered ? (
           <p className="person-form-warning">
             Сначала ответьте выше: это {form.gender === "male" ? "он" : "она"} или другой человек.
           </p>
         ) : null}
         {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-        <button type="button" className="btn-primary" disabled={saving} onClick={create}>
+        <button type="button" className="btn-primary" disabled={saving || marriage.pending || parentPending || (existing ? !picked || !!wrongGender : loading)} onClick={create}>
           {saving
             ? "Сохраняем…"
+            : existing ? "Связать с выбранным человеком"
             : role === "father"
               ? "Добавить отца"
               : role === "mother"
@@ -299,6 +419,7 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
                   : "Добавить ребёнка"}
         </button>
       </div>
+      </fieldset>
     </Sheet>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { PersonTile } from "@/components/person-tile";
 import type { PersonDTO } from "@/lib/names";
 import { scrollFieldBelowHeader, useDropdownMax } from "@/lib/use-dropdown-max";
@@ -14,9 +14,10 @@ type Props = {
 };
 
 export function PersonPicker({ label, value, onChange, excludeId }: Props) {
+  const listId = useId();
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const { hits, loading } = usePersonSearch({
+  const { hits, loading, total, error } = usePersonSearch({
     query,
     excludeIds: excludeId ? [excludeId] : [],
     enabled: !value,
@@ -63,6 +64,8 @@ export function PersonPicker({ label, value, onChange, excludeId }: Props) {
           autoCorrect="off"
           spellCheck={false}
           role="combobox"
+          aria-controls={showList ? listId : undefined}
+          aria-haspopup="dialog"
           aria-expanded={showList}
           aria-autocomplete="list"
           value={query}
@@ -73,19 +76,20 @@ export function PersonPicker({ label, value, onChange, excludeId }: Props) {
           onKeyDown={(event) => {
             if (event.key !== "Enter") return;
             event.preventDefault();
-            if (hits[0]) pick(hits[0]);
+            if (total === 1 && hits[0]) pick(hits[0]);
+            else document.getElementById(listId)?.querySelector("button")?.focus();
           }}
           placeholder="Начните вводить ФИО"
         />
       </label>
       {showList ? (
-        <div className="picker-results" style={{ maxHeight: listMax }}>
+        <div id={listId} role="dialog" aria-label="Результаты поиска" className="picker-results" style={{ maxHeight: listMax }}>
           {loading ? (
             <p className="px-1 text-sm text-[var(--muted)]">Ищем…</p>
           ) : null}
           {!loading && hits.length === 0 ? (
             <p className="px-1 text-sm text-[var(--muted)]">
-              Такого ФИО нет в древе.
+              {error ? "Поиск недоступен. Попробуйте ещё раз." : "Совпадений нет."}
             </p>
           ) : null}
           {hits.map((hit) => (

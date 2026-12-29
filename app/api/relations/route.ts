@@ -1,4 +1,5 @@
 import { requireEditor, requireKeeper } from "@/lib/auth";
+import { marriagePreview } from "@/lib/parent-marriages";
 import { jsonError } from "@/lib/http";
 import { parsePersonInput } from "@/lib/names";
 import {
@@ -25,6 +26,18 @@ function relationArgs(source: Record<string, unknown> | URLSearchParams) {
   };
 }
 
+export async function GET(request: Request) {
+  try {
+    await requireEditor();
+    const params = new URL(request.url).searchParams;
+    const { personId, role, relativeId } = relationArgs(params);
+    const preview = await marriagePreview(personId, role, relativeId, params.get("second") ?? "", params.get("newParent") === "1");
+    return Response.json({ preview });
+  } catch (error) {
+    return jsonError(error);
+  }
+}
+
 export async function POST(request: Request) {
   try {
     await requireEditor();
@@ -43,6 +56,11 @@ export async function POST(request: Request) {
       personId,
       role: parseRelationRole(body.role),
       existingPersonId,
+      marriageWith: String(body.marriageWith ?? "").trim() || undefined,
+      markMarried: body.markMarried === true,
+      siblingOfId: String(body.siblingOfId ?? "").trim() || undefined,
+      secondParentId: String(body.secondParentId ?? "").trim() || undefined,
+      newParent: body.newParent ? parsePersonInput(body.newParent as Record<string, unknown>) : undefined,
       newPerson,
       sourceNote: String(body.sourceNote ?? "").trim(),
       namesakeOf: parseNamesakeIds(body.namesakeOf),

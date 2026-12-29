@@ -227,17 +227,27 @@ export function PersonFields({
           onChange={(event) => patch({ description: event.target.value })}
           placeholder={
             male
-              ? "Чем занимался, какое ремесло знал, где учился, каким его помнят — внешность, характер, истории"
-              : "Чем занималась, какое ремесло знала, где училась, какой её помнят — внешность, характер, истории"
+              ? "Кем работал, какое ремесло знал, где учился, каким его помнят — внешность, характер, истории"
+              : "Кем работала, какое ремесло знала, где училась, какой её помнят — внешность, характер, истории"
           }
           rows={3}
         />
       </label>
 
+      <label className="person-field">
+        <span>Источник сведений (необязательно)</span>
+        <textarea
+          className="field"
+          rows={2}
+          value={value.sourceNote}
+          onChange={(event) => patch({ sourceNote: event.target.value })}
+          placeholder="Перепись 1886 года, номер двора, семейный документ или имя рассказчика"
+        />
+      </label>
       {extras ? (
         <details className="person-more">
           <summary>
-            Подробнее <span>{moreHint ?? "другие имена, откуда известно"}</span>
+            Подробнее <span>{moreHint ?? "другие имена"}</span>
           </summary>
           <div className="person-more-body">{extras}</div>
         </details>

@@ -6,6 +6,7 @@ import { PersonExtras } from "@/components/person-extras";
 import { PersonFields, emptyPersonForm, formToInput, splitDate, type PersonFormValue } from "@/components/person-fields";
 import { PersonPicker } from "@/components/person-picker";
 import { MatchPanel } from "@/components/match-panel";
+import { useMarriageChoice } from "@/components/marriage-choice";
 import { api } from "@/lib/api";
 import {
   genitive,
@@ -42,6 +43,10 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
   const [saving, setSaving] = useState(false);
   const attached = !census && anchor !== null;
 
+  const [selected, setSelected] = useState<{hit: SearchHit; key: string} | null>(null);
+  const selectionKey = [anchor?.id,role,form.firstName,form.lastName,form.patronymic,form.gender].join("|");
+  const picked = attached && selected?.key === selectionKey ? selected.hit : null;
+  const marriage = useMarriageChoice(attached ? anchor.id : "", role, picked?.id);
   const { hits, loading } = usePersonSearch({
     lastName: form.lastName,
     firstName: form.firstName,
@@ -68,6 +73,7 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
   }
 
   async function submit() {
+    if (picked) return pickExisting(picked);
     if (unanswered) {
       setAttentionKey(nameKey);
       return;
@@ -80,19 +86,11 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
       );
       const namesakeOf = hits.map((hit) => hit.id);
       if (attached) {
-        const after = await api<FamilyDTO>("/api/relations", {
+        const after = await api<FamilyDTO & { linkedId: string }>("/api/relations", {
           method: "POST",
-          body: JSON.stringify({ personId: anchor.id, role, newPerson: payload, namesakeOf }),
+          body: JSON.stringify({ personId: anchor.id, role, ...marriage.fields, newPerson: payload, namesakeOf }),
         });
-        const created =
-          role === "father"
-            ? after.father
-            : role === "mother"
-              ? after.mother
-              : [...after.spouses, ...after.children].find(
-                  (person) => person.firstName === payload.firstName && person.patronymic === payload.patronymic,
-                );
-        router.push(`/people/${created?.id ?? anchor.id}`);
+        router.push(`/people/${after.linkedId}`);
       } else {
         const data = await api<{ person: PersonDTO }>("/api/people", {
           method: "POST",
@@ -118,7 +116,7 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
       if (attached) {
         await api("/api/relations", {
           method: "POST",
-          body: JSON.stringify({ personId: anchor.id, role, existingPersonId: hit.id }),
+          body: JSON.stringify({ personId: anchor.id, role, ...marriage.fields, existingPersonId: hit.id }),
         });
       }
       router.push(`/people/${hit.id}`);
@@ -165,7 +163,10 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
         </section>
       )}
 
-      <PersonFields
+      {picked ? <section className="relative-parents">
+        <strong>{[picked.lastName, picked.firstName, picked.patronymic, picked.birthYear].filter(Boolean).join(" ")}</strong>
+        <button type="button" className="quiet-link" onClick={() => setSelected(null)}>Изменить выбор</button>
+      </section> : <PersonFields
         value={form}
         onChange={setForm}
         lockGender={attached && (role === "father" || role === "mother")}
@@ -178,12 +179,12 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
             saving={saving}
             dismissed={dismissed}
             attention={attentionKey === nameKey && unanswered}
-            onPick={(hit) => void pickExisting(hit)}
+            onPick={hit => attached ? setSelected({hit,key:selectionKey}) : void pickExisting(hit)}
             onDismiss={() => setDismissKey(nameKey)}
             onUndo={() => setDismissKey("")}
           />
         }
-        moreHint={attached ? undefined : "другие имена, откуда известно, тухум"}
+        moreHint={attached ? undefined : "другие имена, тухум"}
         extras={
           attached ? (
             <PersonExtras value={form} onChange={setForm} />
@@ -191,18 +192,19 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
             <PersonExtras value={form} onChange={setForm} clans={clans} onClanCreated={addClan} />
           )
         }
-      />
-
+      />}
+      {marriage.control}
       <div className="person-form-submit">
-        {attentionKey === nameKey && unanswered ? (
+        {!picked && attentionKey === nameKey && unanswered ? (
           <p className="person-form-warning">
             Сначала ответьте выше: это {form.gender === "male" ? "он" : "она"} или другой человек.
           </p>
         ) : null}
         {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-        <button type="button" className="btn-primary" disabled={saving} onClick={() => void submit()}>
+        <button type="button" className="btn-primary" disabled={saving || marriage.pending} onClick={() => void submit()}>
           {saving
             ? "Сохраняем…"
+            : picked ? "Связать с выбранным человеком"
             : census
               ? "Внести в перепись"
               : attached

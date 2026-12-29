@@ -96,7 +96,7 @@ export function EditPersonSheet({
       <PersonFields
         value={form}
         onChange={setForm}
-        moreHint="другие имена, откуда известно, тухум"
+        moreHint="другие имена, тухум"
         extras={
           <PersonExtras
             value={form}

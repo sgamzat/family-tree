@@ -31,6 +31,8 @@ const GROUP: Record<string, LogView["group"]> = {
   "person.restore": "people",
   "person.merge": "people",
   "person.census": "people",
+  "marriage.skip": "relations",
+  "marriage.unchecked": "relations",
   "relation.add": "relations",
   "relation.unlink": "relations",
   "request.create": "requests",
@@ -48,6 +50,8 @@ const TITLE: Record<string, string> = {
   "person.restore": "Человек возвращён в древо",
   "person.merge": "Слиты карточки-двойники",
   "person.census": "Отмечен в переписи 1886",
+  "marriage.skip": "Проверка брака · без изменений",
+  "marriage.unchecked": "Родители добавлены без брака",
   "relation.add": "Добавлена связь",
   "relation.unlink": "Отвязана связь",
   "request.create": "Подана заявка",
@@ -136,6 +140,10 @@ export function describeLog(
       }
       break;
     }
+    case "marriage.skip":
+    case "marriage.unchecked":
+      lines.push(known(payload.relativeId) ?? "человек не найден");
+      break;
     case "relation.add":
     case "relation.unlink": {
       const relative = known(payload.relativeId) ?? "человек не найден";
@@ -201,7 +209,7 @@ export const LOG_GROUPS: ReadonlyArray<{ value: LogView["group"] | "all"; label:
     label: "Люди",
     actions: ["person.create", "person.update", "person.delete", "person.restore", "person.merge", "person.census"],
   },
-  { value: "relations", label: "Связи", actions: ["relation.add", "relation.unlink"] },
+  { value: "relations", label: "Связи", actions: ["relation.add", "relation.unlink", "marriage.skip", "marriage.unchecked"] },
   { value: "requests", label: "Заявки", actions: ["request.create", "request.approve", "request.reject"] },
   { value: "accounts", label: "Отметки «Это я»", actions: ["user.link", "user.unlink", "user.create"] },
 ];
