@@ -57,3 +57,29 @@ test("Путь через предка длиннее восьми шагов с
   assert.equal(result.alternates[0].steps.length, 11);
   assert.ok(family([]).error);
 });
+
+const { branchPoint, kinshipTitle } = await import("../lib/kinship-view.ts");
+
+test("Развилка только для подъёма к предку и спуска по другой ветви", () => {
+  const turn = (...types) => branchPoint([null, ...types].map(via => ({ via })));
+  assert.equal(turn("parent","child"), 1);
+  assert.equal(turn("parent","parent","child"), 2);
+  assert.equal(turn("parent","child","child"), 1);
+  assert.equal(turn("child","parent"), null);
+  assert.equal(turn("parent","child","parent"), null);
+  assert.equal(turn("parent","spouse","child"), null);
+  assert.equal(turn("parent","parent"), null);
+  assert.equal(turn("child"), null);
+});
+
+test("Заголовок учитывает, от чьего лица запрошена связь", () => {
+  const path = family([["m","a"],["m","B"]]).primary;
+  assert.equal(kinshipTitle(path, "a"), "B — ваша сестра");
+  assert.equal(kinshipTitle(path, "m"), "a → B · сестра");
+});
+
+test("У супругов развилка появляется только при выборе линии через предка", () => {
+  const result = family([["p","a"],["q","B"],["g","p"],["g","q"]],[["a","B"]]);
+  assert.equal(branchPoint(result.primary.steps), null);
+  assert.equal(branchPoint(result.alternates[0].steps), 2);
+});

@@ -4,54 +4,19 @@ import Link from "next/link";
 import { KinshipLines } from "@/components/kinship-lines";
 import { useEffect, useState } from "react";
 import { PersonPicker } from "@/components/person-picker";
-import { PersonTile } from "@/components/person-tile";
+import { KinshipDiagram } from "@/components/kinship-diagram";
+import { kinshipTitle } from "@/lib/kinship-view";
 import { api } from "@/lib/api";
 import type { PersonDTO } from "@/lib/names";
-import {
-  stepCaption,
-  type KinshipLookup,
-  type KinshipStep,
-} from "@/lib/kinship";
-
-function KinshipPathView({
-  from,
-  to,
-  relation,
-  steps,
-}: {
-  from: PersonDTO;
-  to: PersonDTO;
-  relation: string;
-  steps: KinshipStep[];
-}) {
-  return (
-    <div className="grid gap-3 rounded-2xl border border-[var(--line)] bg-white p-4">
-      <p className="text-lg font-semibold">{relation}</p>
-      <ol className="grid gap-2">
-        {steps.map((step, index) => (
-          <li key={`${step.person.id}-${index}`} className="grid gap-1">
-            {step.via ? (
-              <span className="text-xs uppercase tracking-wide text-[var(--muted)]">
-                ↓ {stepCaption(step)}
-              </span>
-            ) : null}
-            <PersonTile
-              person={step.person}
-              href={`/people/${step.person.id}`}
-              current={step.person.id === from.id || step.person.id === to.id}
-            />
-          </li>
-        ))}
-      </ol>
-    </div>
-  );
-}
+import type { KinshipLookup } from "@/lib/kinship";
 
 export function KinshipFinder({
+  myId,
   initialLine = 0,
   initialFrom,
   initialTo,
 }: {
+  myId?: string | null;
   initialLine?: number;
   initialFrom?: PersonDTO | null;
   initialTo?: PersonDTO | null;
@@ -102,6 +67,7 @@ export function KinshipFinder({
 
   return (
     <div className="grid gap-5">
+      <div className="grid gap-3 sm:grid-cols-2">
       <PersonPicker
         label="Для кого"
         value={from}
@@ -114,15 +80,19 @@ export function KinshipFinder({
         onChange={person => { resetResult(); setTo(person); }}
         excludeId={from?.id}
       />
+      </div>
       {loading ? <p className="text-sm text-[var(--muted)]">Ищем связь…</p> : null}
       {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
       {result && line ? (
-        <div className="grid gap-4">
+        <section className="kd-panel">
+          <h2 aria-live="polite">{kinshipTitle(line, myId)}</h2>
+          <div className="kd-actions">
           <KinshipLines lines={lines} index={index} onChange={setChoice} />
           <Link href={`/people/${result.from.id}?kin=${result.to.id}&line=${index}`}
             className="btn-secondary text-center">Показать на древе</Link>
-          <KinshipPathView from={result.from} to={result.to} relation={line.relation} steps={line.steps} />
-        </div>
+          </div>
+          <KinshipDiagram path={line} myId={myId} />
+        </section>
       ) : null}
     </div>
   );

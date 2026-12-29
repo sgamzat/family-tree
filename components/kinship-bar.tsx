@@ -1,5 +1,6 @@
 "use client";
 
+import { kinshipTitle } from "@/lib/kinship-view";
 import Link from "next/link";
 import { KinshipLines } from "@/components/kinship-lines";
 import { useId, useState } from "react";
@@ -131,9 +132,7 @@ export function KinshipBar({
   const line = lines[lineIndex] ?? null;
   const sharedParent = line && ["брат", "сестра"].includes(line.relation)
     ? line.steps[1]?.person : null;
-  const personal = line && first?.id === myId &&
-    !/^(цепочка|супруг\(а\))|общего ребёнка/.test(line.relation);
-  const masculine = second?.gender === "male" || /^(предок|потомок)/.test(line?.relation ?? "");
+
   const hint = !first
     ? "Нажмите на первого человека на карте или введите имя."
     : !second
@@ -178,9 +177,7 @@ export function KinshipBar({
       {line && first && second ? (
         <div className="kin-result">
           <p className="kin-relation">
-            {personal
-              ? `${second.firstName} — ${masculine ? "ваш" : "ваша"} ${line.relation}`
-              : `${first.firstName} → ${second.firstName} · ${line.relation}`}
+            {kinshipTitle(line, myId)}
           </p>
           {sharedParent && (
             <p className="kin-hint">

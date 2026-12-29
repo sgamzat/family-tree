@@ -9,7 +9,7 @@ export default async function KinshipPage({
 }: {
   searchParams: Promise<{ line?: string; from?: string; to?: string }>;
 }) {
-  await pageUser("/kinship");
+  const user = await pageUser("/kinship");
   const { from, to, line } = await searchParams;
   const [family, target] = await Promise.all([
     from ? getFamily(from) : null,
@@ -25,6 +25,7 @@ export default async function KinshipPage({
         </p>
       </div>
       <KinshipFinder
+        myId={user.personId}
         initialLine={Number(line || 0)}
         initialFrom={family?.person ?? null}
         initialTo={target?.person ?? null}

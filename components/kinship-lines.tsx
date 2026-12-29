@@ -7,15 +7,20 @@ export function KinshipLines({ lines, index, onChange }: {
 }) {
   if (lines.length < 2) return null;
   return (
-    <select aria-label="Выбрать линию родства" className="kin-next max-w-full min-w-0"
-      value={index || ""} onChange={event => onChange(Number(event.target.value))}>
-      <option value="" hidden disabled>Другие линии родства</option>
-      {lines.map((path, i) => (
-        <option key={i} value={i}>
-          {i === 0 ? "Основная линия"
-            : `Линия ${i + 1} · ${path.steps.slice(1,-1).map(s => s.person.firstName).join(" → ")}`}
-        </option>
-      ))}
-    </select>
+    <label className="kin-next">
+      <span aria-hidden="true">
+        {index === 0 ? "Другие линии родства" : `Линия ${index + 1} из ${lines.length}`}
+      </span>
+      <span aria-hidden="true">⌄</span>
+      <select aria-label="Выбрать линию родства"
+        value={index} onChange={event => onChange(Number(event.target.value))}>
+        {lines.map((path, i) => (
+          <option key={i} value={i}>
+            {i === 0 ? "Основная линия"
+              : `Линия ${i + 1} · ${path.steps.slice(1, -1).map(s => s.person.firstName).join(" → ")}`}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

@@ -3318,3 +3318,47 @@ button.person-ask { background: #194b36; color: white; border-color: #194b36; }
   .person-buttons button { flex: auto; font-size: .88rem; }
   .person-columns { grid-template-columns: 1fr; gap: 1rem; }
 }
+
+/* Схема выбранной линии родства */
+.tree-lines:has(.tree-kin-line) .tree-line { opacity: .32; }
+.tree-kin-line { vector-effect: non-scaling-stroke; stroke-width: 3; }
+.kd-panel {
+  background: var(--slot); border: 1px solid var(--line); border-radius: 18px;
+  padding: clamp(.75rem, 3vw, 1.65rem); min-width: 0;
+}
+.kd-panel h2 { font: 1.6rem/1.2 Georgia, serif; color: var(--accent-strong); overflow-wrap: anywhere; }
+.kd-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin: 1rem 0 1.5rem; }
+.kd-actions > * { flex: 1 1 13rem; }
+.kd-fork, .kd-chain { max-width: 32rem; margin: auto; --wire: 2px solid #866e5f; }
+.kd-top { display: grid; justify-items: center; }
+.kd-card {
+  position: relative; z-index: 1; background: var(--male-soft); border: 1px solid var(--line-strong);
+  border-radius: 12px; text-align: center; padding: .6rem .25rem;
+  display: grid; align-content: center; width: 100%; max-width: 13rem;
+  overflow-wrap: anywhere; min-height: 3.8rem; line-height: 1.3; gap: .15rem;
+}
+.kd-card[data-gender="female"] { background: var(--female-soft); }
+.kd-card[data-root="true"] { background: var(--census-soft); border-color: var(--census-line); }
+.kd-card[data-end="true"] { border: 2px solid var(--accent); }
+.kd-card small { color: #48554c; font-size: .82rem; }
+.kd-card:hover { text-decoration: underline; }
+.kd-row { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); position: relative; }
+.kd-row > div { position: relative; display: grid; justify-items: center; padding: 2rem 5% 0; }
+.kd-row .kd-through::before,.kd-row .kd-end::before,.kd-top + .kd-row::before {
+  content: ""; position: absolute; top: 0; left: calc(50% - 1px); border-left: var(--wire); height: 2rem;
+}
+.kd-top + .kd-row::before { height: 1rem; }
+.kd-top + .kd-row::after { content: ""; position: absolute; top: 1rem; left: 25%; width: 50%; border-top: var(--wire); }
+.kd-top + .kd-row > div::before { top: 1rem; height: 1rem; }
+.kd-chain li { display: grid; justify-items: center; }
+.kd-chain li span { display: grid; justify-items: center; font-size: .86rem; color: var(--muted); }
+.kd-chain li span::before,.kd-chain li span::after { content: ""; height: .65rem; border-left: var(--wire); }
+
+.kin-next {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  min-width: 0; max-width: 100%; gap: .65rem;
+}
+.kin-next select {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
+}
+.kin-next:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
