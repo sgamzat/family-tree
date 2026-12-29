@@ -14,6 +14,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { indexGraph, type IndexedGraph, type KinGraph } from "@/lib/graph";
+import { searchScore } from "@/lib/person-search";
 import { formatFio, normalizeName, personYears, type PersonDTO } from "@/lib/names";
 import type { ClanTree, PersonTree } from "@/lib/tree";
 import {
@@ -153,13 +154,12 @@ export function TreeMap({
   const hits = useMemo(() => {
     const needle = normalizeName(query);
     if (needle.length < 2) return [];
+    const score = searchScore(needle);
     return layout.boxes
-      .filter((box) =>
-        [box.person.firstName, box.person.lastName, ...box.person.aliases].some((name) =>
-          normalizeName(name).startsWith(needle),
-        ),
-      )
-      .map((box) => box.person.id);
+      .map(box => ({ id: box.person.id, score: score(box.person) }))
+      .filter(hit => hit.score >= 0)
+      .sort((a,b) => b.score - a.score)
+      .map(hit => hit.id);
   }, [layout, query]);
 
   const centerOn = useCallback(

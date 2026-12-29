@@ -3362,3 +3362,14 @@ button.person-ask { background: #194b36; color: white; border-color: #194b36; }
   position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer;
 }
 .kin-next:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+.header-search-results { grid-template-rows: auto auto minmax(0, 1fr) auto; gap: .45rem; }
+.header-search .header-search-results { min-width: 22rem; }
+.search-people { overflow-y: auto; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.search-filters { display: flex; gap: .25rem; }
+.search-filters button {
+  flex: 1; min-height: 42px; border-radius: .65rem; background: var(--card);
+  color: var(--accent-strong); font-size: .88rem; font-weight: 550;
+}
+.search-filters button[aria-pressed=true] { background: var(--accent-strong); color: white; }
+.search-filters button:disabled { opacity: .5; }

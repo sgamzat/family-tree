@@ -2,10 +2,13 @@
 
 import { useEffect, useState } from "react";
 import type { Gender, SearchHit } from "@/lib/names";
+import type { SearchScope } from "@/lib/person-search";
 import { api } from "@/lib/api";
 
 export function usePersonSearch(options: {
   query?: string;
+  offset?: number;
+  scope?: SearchScope;
   lastName?: string;
   firstName?: string;
   patronymic?: string;
@@ -18,6 +21,8 @@ export function usePersonSearch(options: {
   match?: boolean;
 }) {
   const query = options.query ?? "";
+  const offset = options.offset ?? 0;
+  const scope = options.scope ?? "all";
   const lastName = options.lastName ?? "";
   const firstName = options.firstName ?? "";
   const patronymic = options.patronymic ?? "";
@@ -36,7 +41,7 @@ export function usePersonSearch(options: {
         firstName.trim().length >= 2 ||
         patronymic.trim().length >= 2);
   const requestKey = [
-    query,
+    query, offset, scope,
     lastName,
     firstName,
     patronymic,
@@ -47,7 +52,7 @@ export function usePersonSearch(options: {
     match ? "match" : "",
   ].join("|");
 
-  const [result, setResult] = useState<{ key: string; hits: SearchHit[] }>({
+  const [result, setResult] = useState<{ key: string; hits: SearchHit[]; total?: number; error?: boolean }>({
     key: "",
     hits: [],
   });
@@ -56,6 +61,8 @@ export function usePersonSearch(options: {
     if (!hasQuery) return;
 
     const params = new URLSearchParams();
+    if (offset) params.set("offset", String(offset));
+    if (scope !== "all") params.set("scope", scope);
     if (query) params.set("q", query);
     if (lastName) params.set("lastName", lastName);
     if (firstName) params.set("firstName", firstName);
@@ -68,22 +75,23 @@ export function usePersonSearch(options: {
       params.append("exclude", id);
     }
 
+    const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const data = await api<{ people: SearchHit[] }>(
-          `/api/people?${params.toString()}`,
+        const data = await api<{ people: SearchHit[]; total?: number }>(
+          `/api/people?${params.toString()}`, { signal: controller.signal },
         );
-        setResult({ key: requestKey, hits: data.people });
+        if (!controller.signal.aborted) setResult({ key: requestKey, hits: data.people, total: data.total });
       } catch {
-        setResult({ key: requestKey, hits: [] });
+        if (!controller.signal.aborted) setResult({ key: requestKey, hits: [], error: true });
       }
     }, 200);
 
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); controller.abort(); };
   }, [
     hasQuery,
     requestKey,
-    query,
+    query, offset, scope,
     lastName,
     firstName,
     patronymic,
@@ -96,6 +104,8 @@ export function usePersonSearch(options: {
 
   const ready = result.key === requestKey;
   return {
+    total: hasQuery && ready ? result.total ?? result.hits.length : 0,
+    error: ready && result.error,
     hits: hasQuery && ready ? result.hits : [],
     loading: hasQuery && !ready,
   };

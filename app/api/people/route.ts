@@ -8,6 +8,7 @@ import {
   parseNamesakeIds,
   parseRelationRole,
   searchPeople,
+  searchDirectory,
 } from "@/lib/people";
 
 export const dynamic = "force-dynamic";
@@ -43,6 +44,13 @@ export async function GET(request: Request) {
         role: roleParam ? parseRelationRole(roleParam) : undefined,
       });
       return Response.json({ people });
+    }
+    if (query && !lastName && !firstName && !patronymic && !gender && !nearId && !roleParam) {
+      const scope = searchParams.get("scope");
+      const offset = Number(searchParams.get("offset"));
+      return Response.json(await searchDirectory(query.slice(0, 120),
+        scope === "surname" || scope === "clan" ? scope : "all",
+        Number.isSafeInteger(offset) && offset > 0 ? offset : 0, exclude));
     }
     const people = await searchPeople({
       query,

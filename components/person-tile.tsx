@@ -45,10 +45,8 @@ export function PersonTile({ person, href, caption, current, onClick }: Props) {
     return (
       <button
         type="button"
-        onPointerDown={(event) => {
-          event.preventDefault();
-          onClick();
-        }}
+        onMouseDown={event => event.preventDefault()}
+        onClick={onClick}
         className={className}
       >
         {content}

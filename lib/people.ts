@@ -7,7 +7,8 @@ import { computeClanFromGraph, listClans, resolvePersonClan, listClansFoundedBy,
 import { prisma } from "@/lib/db";
 import { findAllKinshipPaths, findKinship } from "@/lib/kinship";
 import { buildPersonTree } from "@/lib/tree";
-import type { KinGraph } from "@/lib/graph";
+import { clanLookup, PAGE_SIZE, searchScore, type SearchScope } from "@/lib/person-search";
+import { indexGraph, type KinGraph } from "@/lib/graph";
 import {
   fatherLabel,
   formatFio,
@@ -397,6 +398,46 @@ async function rankHits(people: HitRecord[], options: HitOptions): Promise<Searc
   hits.sort((left, right) => score(right) - score(left));
 
   return hits.slice(0, options.limit ?? 8);
+}
+
+export async function searchDirectory(query: string, scope: SearchScope, offset: number, exclude: string[]) {
+  if (query.trim().length < 2) return { people: [], total: 0 };
+  const [records, parentLinks, clans] = await Promise.all([
+    prisma.person.findMany({ select: {
+      id: true, firstName: true, lastName: true, patronymic: true, gender: true,
+      birthYear: true, deathYear: true, birthDateText: true, deathDateText: true,
+      isLiving: true, claimedClanId: true, inCensus1886: true, aliases: { select: { name: true } },
+    }}),
+    prisma.parentChild.findMany({ select: { parentId: true, childId: true } }),
+    listClans(),
+  ]);
+  const people: PersonDTO[] = records.map(p => ({
+    ...p, gender: p.gender as Gender, aliases: p.aliases.map(a => a.name), sourceNote: "", description: "",
+  }));
+  const graph = indexGraph({ people, parentLinks, marriages: [] });
+  const clanFor = clanLookup(graph, clans);
+  const score = searchScore(query, scope);
+  const excluded = new Set(exclude);
+  const matches = people.filter(p => !excluded.has(p.id)).map(person => {
+    const clanName = clanFor(person)?.name ?? null;
+    return { person, clanName, score: score(person, clanName ?? "") };
+  }).filter(item => item.score >= 0);
+  matches.sort((a,b) => b.score - a.score ||
+    formatFio(a.person).localeCompare(formatFio(b.person), "ru") ||
+    (a.person.birthYear ?? Infinity) - (b.person.birthYear ?? Infinity) ||
+    a.person.id.localeCompare(b.person.id));
+  const page: SearchHit[] = matches.slice(offset, offset + PAGE_SIZE).map(({person, clanName}) => {
+    const parents = (graph.parentsOf.get(person.id) ?? []).map(id => graph.byId.get(id));
+    const father = parents.find(p => p?.gender === "male");
+    const mother = parents.find(p => p?.gender === "female");
+    const children = (graph.childrenOf.get(person.id) ?? []).slice(0,3).map(id => graph.byId.get(id)?.firstName);
+    return {
+      ...person, clanName, sameClan: false,
+      fatherLabel: [father && "отец — " + father.firstName, mother && "мать — " + mother.firstName].filter(Boolean).join(" · ") || null,
+      childrenLabel: children.join(", ") || null,
+    };
+  });
+  return { people: page, total: matches.length };
 }
 
 export async function searchPeople(options: {
