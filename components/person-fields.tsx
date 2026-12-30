@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { DESCRIPTION_MAX, type Gender, type PersonDTO } from "@/lib/names";
 
 /**
@@ -104,6 +104,7 @@ type Props = {
   /** Свёрнутый блок «Подробнее». */
   extras?: ReactNode;
   moreHint?: string;
+  census?: boolean;
 };
 
 export function PersonFields({
@@ -114,9 +115,12 @@ export function PersonFields({
   dateWarning,
   extras,
   moreHint,
+  census = false,
 }: Props) {
   const genderName = useId();
   const genderTouched = useRef(false);
+  const [notesOpen, setNotesOpen] = useState(census);
+  const notes = [value.sourceNote.trim(), value.description.trim()].filter(Boolean).join(" · ");
   const male = value.gender === "male";
 
   function patch(partial: Partial<PersonFormValue>) {
@@ -124,22 +128,22 @@ export function PersonFields({
   }
 
   return (
-    <div className="person-form">
-      <label className="person-field">
-        <span>Имя</span>
-        <input
-          autoComplete="off"
-          autoCapitalize="words"
-          autoCorrect="off"
-          spellCheck={false}
-          className="field"
-          value={value.firstName}
-          onChange={(event) => patch({ firstName: event.target.value })}
-          placeholder="например, Магомед"
-          required
-        />
-      </label>
-      <div className="person-form-row">
+    <div className="person-form person-core">
+      <div className="person-names">
+        <label className="person-field">
+          <span>Имя</span>
+          <input
+            autoComplete="off"
+            autoCapitalize="words"
+            autoCorrect="off"
+            spellCheck={false}
+            className="field"
+            value={value.firstName}
+            onChange={(event) => patch({ firstName: event.target.value })}
+            placeholder={male ? "Например, Магомед" : "Например, Патимат"}
+            required
+          />
+        </label>
         <label className="person-field">
           <span>Отчество</span>
           <input
@@ -203,7 +207,7 @@ export function PersonFields({
             className="field"
             value={value.born}
             onChange={(event) => patch({ born: event.target.value })}
-            placeholder="1952, около 1900"
+            placeholder="Около 1900"
           />
         </label>
         <label className="person-field">
@@ -212,42 +216,52 @@ export function PersonFields({
             className="field"
             value={value.died}
             onChange={(event) => patch({ died: event.target.value })}
-            placeholder="год, «до войны»"
+            placeholder="До войны"
           />
         </label>
       </div>
       {dateWarning ? <p className="person-form-warning">{dateWarning}</p> : null}
 
-      <label className="person-field">
-        <span>{male ? "Каким он был" : "Какой она была"}</span>
-        <textarea
-          className="field person-description"
-          value={value.description}
-          maxLength={DESCRIPTION_MAX}
-          onChange={(event) => patch({ description: event.target.value })}
-          placeholder={
-            male
-              ? "Кем работал, какое ремесло знал, где учился, каким его помнят — внешность, характер, истории"
-              : "Кем работала, какое ремесло знала, где училась, какой её помнят — внешность, характер, истории"
-          }
-          rows={3}
-        />
-      </label>
-
-      <label className="person-field">
-        <span>Источник сведений (необязательно)</span>
-        <textarea
-          className="field"
-          rows={2}
-          value={value.sourceNote}
-          onChange={(event) => patch({ sourceNote: event.target.value })}
-          placeholder="Перепись 1886 года, номер двора, семейный документ или имя рассказчика"
-        />
-      </label>
+      <details className="person-more person-notes" open={notesOpen}
+        onToggle={event => setNotesOpen(event.currentTarget.open)}>
+        <summary>
+          <strong>Воспоминания и источник</strong>
+          {!notesOpen && notes && <span>{notes}</span>}
+        </summary>
+        <div className="person-more-body person-form">
+          <label className="person-field">
+            <span>Источник сведений</span>
+            <textarea
+              className="field"
+              rows={2}
+              value={value.sourceNote}
+              onChange={(event) => patch({ sourceNote: event.target.value })}
+              placeholder="Перепись 1886 года, номер двора, семейный документ или имя рассказчика"
+            />
+          </label>
+          <label className="person-field">
+            <span>Воспоминания о человеке</span>
+            <textarea
+              className="field person-description"
+              value={value.description}
+              maxLength={DESCRIPTION_MAX}
+              onChange={(event) => patch({ description: event.target.value })}
+              placeholder={
+                male
+                  ? "Кем работал, какое ремесло знал, где учился, каким его помнят — внешность, характер, истории"
+                  : "Кем работала, какое ремесло знала, где училась, какой её помнят — внешность, характер, истории"
+              }
+              rows={4}
+            />
+          </label>
+          <small className="text-right text-[var(--muted)]">{value.description.length} / {DESCRIPTION_MAX}</small>
+        </div>
+      </details>
       {extras ? (
         <details className="person-more">
           <summary>
-            Подробнее <span>{moreHint ?? "другие имена"}</span>
+            {moreHint ?? "Другие имена"}
+            {(value.aliases.trim() || value.claimedClanId) && <span>Заполнено</span>}
           </summary>
           <div className="person-more-body">{extras}</div>
         </details>

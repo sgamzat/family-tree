@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { CensusStamp } from "@/components/census-stamp";
 import { formatFio, searchHitCaption, type Gender, type SearchHit } from "@/lib/names";
 
@@ -34,6 +34,7 @@ export function MatchPanel({
   onDismiss,
   onUndo,
 }: Props) {
+  const titleId = useId();
   const ref = useRef<HTMLElement>(null);
   const male = gender === "male";
   const namesake = male ? "тёзка или однофамилец" : "тёзка или однофамилица";
@@ -62,15 +63,14 @@ export function MatchPanel({
     <section
       ref={ref}
       className={`match-panel${attention ? " is-attention" : ""}`}
-      aria-labelledby="match-title"
+      aria-labelledby={titleId}
     >
       <div>
-        <p className="match-title serif" id="match-title">
+        <p className="match-title serif" id={titleId}>
           {male ? "Возможно, он уже есть в древе" : "Возможно, она уже есть в древе"}
         </p>
         <p className="match-lead">
-          Если это {male ? "он" : "она"}, нажмите «{male ? "Это он" : "Это она"}» — дальше заполнять
-          ничего не нужно, семьи сойдутся в одну карточку.
+          Сверьте даты и близких, чтобы не создать вторую карточку.
         </p>
       </div>
 

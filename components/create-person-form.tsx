@@ -129,12 +129,7 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
 
   return (
     <div className="person-form">
-      {census ? (
-        <p className="person-form-hint is-census">
-          Карточка попадёт в перепись 1886 года и в общее древо. Если такой человек уже есть,
-          нажмите «Это он».
-        </p>
-      ) : (
+      {!census && (
         <section className="person-anchor" aria-label="Кому он родственник">
           <PersonPicker label="Кому он родственник?" value={anchor} onChange={setAnchor} />
           {anchor ? (
@@ -167,6 +162,7 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
         <strong>{[picked.lastName, picked.firstName, picked.patronymic, picked.birthYear].filter(Boolean).join(" ")}</strong>
         <button type="button" className="quiet-link" onClick={() => setSelected(null)}>Изменить выбор</button>
       </section> : <PersonFields
+        census={census}
         value={form}
         onChange={setForm}
         lockGender={attached && (role === "father" || role === "mother")}
@@ -184,7 +180,7 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
             onUndo={() => setDismissKey("")}
           />
         }
-        moreHint={attached ? undefined : "другие имена, тухум"}
+        moreHint={attached ? undefined : "Другие имена и тухум"}
         extras={
           attached ? (
             <PersonExtras value={form} onChange={setForm} />
@@ -201,7 +197,7 @@ export function CreatePersonForm({ census = false }: { census?: boolean }) {
           </p>
         ) : null}
         {error ? <p className="text-sm text-[var(--danger)]">{error}</p> : null}
-        <button type="button" className="btn-primary" disabled={saving || marriage.pending} onClick={() => void submit()}>
+        <button type="button" className="btn-primary" disabled={saving || marriage.pending || (!picked && loading)} onClick={() => void submit()}>
           {saving
             ? "Сохраняем…"
             : picked ? "Связать с выбранным человеком"

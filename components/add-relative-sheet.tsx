@@ -314,7 +314,7 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
     parentMode === "new" ? parentName.trim() : ""].filter(Boolean).join(" и ");
   return (
     <Sheet title={title} onClose={onClose}>
-      <fieldset disabled={saving}>
+      <fieldset className="relative-form" disabled={saving}>
       <div className="relative-options is-grid">
         <button aria-pressed={!existing} onClick={() => { setExisting(false); setError(""); }}>Новый человек</button>
         <button aria-pressed={existing} onClick={() => { setExisting(true); setError(""); }}>Найти в древе</button>
@@ -368,8 +368,9 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
           <input className="field" value={form.sourceNote} onChange={e => setForm({...form, sourceNote: e.target.value})} />
         </label>
       </> : <>
-      <p className="person-form-hint">Достаточно имени и пола. Остальное можно заполнить позже.</p>
-      {hint ? <p className="person-form-hint">{hint}</p> : null}
+      {marriage.alreadyMarried ? <div className="mb-2">{marriage.control}</div> : <p className="person-form-hint mb-2">
+        {role === "child" ? "Фамилию и отчество можно изменить." : hint || "Фамилию и даты можно указать позже."}
+      </p>}
       <PersonFields
         value={form}
         onChange={changeForm}
@@ -392,12 +393,10 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
       />
       {matchError && <p className="person-form-warning">Не удалось проверить совпадения.</p>}
       </>}
-      {marriage.control}
+      {(existing || !marriage.alreadyMarried) && marriage.control}
       <div className="person-form-submit">
-        {role === "child" && <p className="person-form-hint">
-          {existing ? (picked ? formatFio(picked) : "Ребёнок") : form.firstName || "Ребёнок"} · {parentSummary}
-          {!second && !existing && parentMode === "none" && ". Добавится связь только с одним родителем."}
-        </p>}
+        {role === "child" && !siblingOf && !marriage.alreadyMarried && (second || parentMode === "new") &&
+          <p className="person-form-hint">Родители · {parentSummary}</p>}
         {!existing && attentionKey === nameKey && unanswered ? (
           <p className="person-form-warning">
             Сначала ответьте выше: это {form.gender === "male" ? "он" : "она"} или другой человек.
@@ -416,7 +415,8 @@ export function AddRelativeSheet({ personId, role, family, onClose, onSaved, onA
                   ? family.person.gender === "male"
                     ? "Добавить жену"
                     : "Добавить мужа"
-                  : "Добавить ребёнка"}
+                  : siblingOf ? (form.gender === "male" ? "Добавить брата" : "Добавить сестру")
+                  : form.gender === "male" ? "Добавить сына" : "Добавить дочь"}
         </button>
       </div>
       </fieldset>

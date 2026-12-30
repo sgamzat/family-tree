@@ -92,11 +92,11 @@ export function EditPersonSheet({
   }
 
   return (
-    <Sheet title="Изменить карточку" onClose={onClose}>
+    <Sheet title={`Изменить · ${formatFio(person)}`} onClose={onClose}>
       <PersonFields
         value={form}
         onChange={setForm}
-        moreHint="другие имена, тухум"
+        moreHint="Другие имена и тухум"
         extras={
           <PersonExtras
             value={form}
@@ -112,43 +112,48 @@ export function EditPersonSheet({
         <button type="button" className="btn-primary" disabled={saving} onClick={save}>
           {saving ? "Сохраняем…" : "Сохранить"}
         </button>
-        {deleteMode === "now" ? (
-          <button type="button" className="btn-danger" disabled={saving} onClick={remove}>
-            Удалить человека
-          </button>
-        ) : null}
-        {deleteMode === "request" && hasPendingDelete ? (
-          <p className="text-sm text-[var(--muted)]">
-            Заявка на удаление уже ждёт подтверждения хранителя.
-          </p>
-        ) : null}
-        {deleteMode === "request" && !hasPendingDelete && sent ? (
-          <p className="text-sm text-[var(--accent)]">
-            Заявка отправлена. Человек будет удалён, когда её подтвердит хранитель.
-          </p>
-        ) : null}
-        {deleteMode === "request" && !hasPendingDelete && !sent && !asking ? (
-          <button type="button" className="btn-danger" disabled={saving} onClick={() => setAsking(true)}>
-            Предложить удаление
-          </button>
-        ) : null}
-        {deleteMode === "request" && !hasPendingDelete && !sent && asking ? (
+        {deleteMode && <details className="person-more person-delete">
+          <summary>{deleteMode === "now" ? "Удаление карточки" : "Заявка на удаление"}</summary>
           <div className="grid gap-2">
-            <label className="grid gap-1">
-              <span className="text-sm font-medium">Почему его нужно удалить?</span>
-              <textarea
-                className="field"
-                rows={2}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-                placeholder="Например: внесён по ошибке, такого человека не было"
-              />
-            </label>
-            <button type="button" className="btn-danger" disabled={saving} onClick={remove}>
-              {saving ? "Отправляем…" : "Отправить заявку хранителям"}
-            </button>
+            {deleteMode === "now" ? (
+              <button type="button" className="btn-danger" disabled={saving} onClick={remove}>
+                Удалить человека
+              </button>
+            ) : null}
+            {deleteMode === "request" && hasPendingDelete ? (
+              <p className="text-sm text-[var(--muted)]">
+                Заявка на удаление уже ждёт подтверждения хранителя.
+              </p>
+            ) : null}
+            {deleteMode === "request" && !hasPendingDelete && sent ? (
+              <p className="text-sm text-[var(--accent)]">
+                Заявка отправлена. Человек будет удалён, когда её подтвердит хранитель.
+              </p>
+            ) : null}
+            {deleteMode === "request" && !hasPendingDelete && !sent && !asking ? (
+              <button type="button" className="btn-danger" disabled={saving} onClick={() => setAsking(true)}>
+                Предложить удаление
+              </button>
+            ) : null}
+            {deleteMode === "request" && !hasPendingDelete && !sent && asking ? (
+              <div className="grid gap-2">
+                <label className="grid gap-1">
+                  <span className="text-sm font-medium">Почему его нужно удалить?</span>
+                  <textarea
+                    className="field"
+                    rows={2}
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    placeholder="Например: внесён по ошибке, такого человека не было"
+                  />
+                </label>
+                <button type="button" className="btn-danger" disabled={saving} onClick={remove}>
+                  {saving ? "Отправляем…" : "Отправить заявку хранителям"}
+                </button>
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        </details>}
       </div>
     </Sheet>
   );

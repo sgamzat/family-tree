@@ -47,6 +47,7 @@ export function useMarriageChoice(personId: string, role: RelationRole, relative
     ) : null;
   return {
     control,
+    alreadyMarried: !!preview?.married,
     pending: !!query && (!result || !!result.error),
     fields: preview?.id ? {marriageWith: preview.id, markMarried: checked} : {},
   };

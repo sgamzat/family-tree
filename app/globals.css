@@ -3397,3 +3397,39 @@ button.person-ask { background: #194b36; color: white; border-color: #194b36; }
 }
 .marriage-choice input { flex: none; width: 1.3rem; height: 1.3rem; accent-color: #194b36; }
 .marriage-choice small { display: block; margin-top: .25rem; font-weight: 400; color: var(--muted); }
+
+/* Добавление и редактирование человека */
+.person-core, .relative-form, .person-form { min-width: 0; }
+.person-core, .person-names { gap: .65rem; }
+.person-names {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.person-core .field { min-width: 0; padding: .55rem .7rem; min-height: 44px; }
+.person-core .field:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.person-core .person-more { margin-top: -.25rem; padding-top: 0; }
+.person-core .person-more summary { min-width: 0; font-size: .94rem; }
+.person-core .person-more summary::after { flex: none; margin-right: .25rem; }
+.person-notes summary strong { font-weight: 600; }
+.person-core .person-notes summary {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .1rem;
+  padding: .5rem 0;
+}
+.person-notes summary::after { grid-area: 1 / 2; }
+.person-notes summary span { grid-column: 1; }
+.person-delete { margin-top: .5rem; }
+.person-delete summary { color: var(--muted); font-size: .9rem; }
+.relative-form .relative-options { margin-bottom: .65rem; }
+.relative-form .relative-parents { gap: .35rem; padding: .65rem; margin-bottom: .55rem; }
+.relative-form .person-form-submit { margin-top: .5rem; }
+.match-list { max-height: min(36dvh, 20rem); overflow-y: auto; }
+.match-card { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .person-names { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .person-names > :first-child { grid-column: 1 / -1; }
+  .person-core .field { padding-inline: .55rem; }
+  .relative-form .relative-options button { padding-inline: .35rem; font-size: .9rem; }
+  .relative-form .relative-parents select { min-width: 0; text-overflow: ellipsis; }
+  .sheet-panel h2 { overflow-wrap: anywhere; }
+  .sheet-close { min-height: 44px; flex: none; }
+}
