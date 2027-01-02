@@ -26,7 +26,7 @@ export function RequestActions({
   async function decide(decision: "approve" | "reject") {
     if (decision === "approve") {
       const what = kind === "person.merge" ? "Слить карточки" : "Удалить человека";
-      if (!window.confirm(`${what}? В журнале останется полный снимок.`)) return;
+      if (!window.confirm(`${what}? Сервис сохранит снимок для восстановления.`)) return;
     }
     setBusy(true);
     setError("");

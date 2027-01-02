@@ -12,6 +12,7 @@ datasource db {
 model Person {
   id             String   @id @default(cuid())
   lastName       String   @default("")
+  lakName        String   @default("")
   firstName      String
   patronymic     String   @default("")
   lastNameNorm   String
@@ -139,4 +140,21 @@ model ChangeRequest {
 
   @@index([status])
   @@index([personId])
+}
+
+/// Хранится независимо от срока отображения записей журнала.
+model MergeSnapshot {
+  id String @id @default(cuid())
+  keepId String
+  dropId String
+  title String
+  data String
+  createdAt DateTime @default(now())
+  undoneAt DateTime?
+}
+
+model DistinctPair {
+  firstId String
+  secondId String
+  @@id([firstId, secondId])
 }

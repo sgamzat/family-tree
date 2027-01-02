@@ -41,6 +41,7 @@ function toDto(person: PersonRecord): PersonDTO {
     deathDateText: person.deathDateText,
     isLiving: person.isLiving,
     sourceNote: person.sourceNote,
+    lakName: person.lakName,
     description: person.description,
     aliases: (person.aliases ?? []).map((alias) => alias.name),
     claimedClanId: person.claimedClanId,
@@ -68,6 +69,7 @@ function personScalarData(input: PersonInput) {
     deathDateText: input.deathDateText,
     ...(input.isLiving !== undefined ? { isLiving: input.isLiving } : {}),
     sourceNote: input.sourceNote,
+    lakName: input.lakName,
     description: input.description,
     claimedClanId: input.claimedClanId,
     ...norms(input),
@@ -254,6 +256,7 @@ export async function restorePerson(logId: string): Promise<PersonDTO> {
     deathDateText: saved.deathDateText,
     isLiving: saved.isLiving,
     sourceNote: saved.sourceNote,
+    lakName: saved.lakName,
     description: saved.description ?? "",
     aliases: saved.aliases ?? [],
     claimedClanId: saved.claimedClanId,
@@ -405,7 +408,7 @@ export async function searchDirectory(query: string, scope: SearchScope, offset:
   if (query.trim().length < 2) return { people: [], total: 0 };
   const [records, parentLinks, clans] = await Promise.all([
     prisma.person.findMany({ select: {
-      id: true, firstName: true, lastName: true, patronymic: true, gender: true,
+      id: true, lakName: true, firstName: true, lastName: true, patronymic: true, gender: true,
       birthYear: true, deathYear: true, birthDateText: true, deathDateText: true,
       isLiving: true, claimedClanId: true, inCensus1886: true, aliases: { select: { name: true } },
     }}),

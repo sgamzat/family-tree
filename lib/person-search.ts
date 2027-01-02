@@ -33,7 +33,7 @@ export function searchScore(query: string, scope: SearchScope = "all") {
   const tokens = words(query).map(word => ({ word, variants: nameVariants(word) }));
   return (person: PersonDTO, clan = "") => {
     if (!tokens.length) return -1;
-    const first = words(person.firstName);
+    const first = [...words(person.firstName), ...words(person.lakName ?? "")];
     const surname = words(person.lastName);
     const rest = [...words(person.patronymic), ...person.aliases.flatMap(words)];
     const group = words(clan);

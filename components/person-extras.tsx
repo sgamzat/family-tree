@@ -22,6 +22,11 @@ export function PersonExtras({ value, onChange, clans, onClanCreated, founderId 
   return (
     <div className="person-form">
       <label className="person-field">
+        <span>Имя на лакском языке</span>
+        <input className="field" lang="lbe" value={value.lakName}
+          onChange={event => patch({ lakName: event.target.value })} />
+      </label>
+      <label className="person-field">
         <span>Другие имена</span>
         <input
           className="field"

@@ -32,7 +32,7 @@ export default async function RequestsPage() {
         <h1>Подтверждения</h1>
         <p className="admin-lead">
           Удаление человека и слияние дублей выполняются только после подтверждения.
-          Подтвердить может владелец или хранитель, но не тот, кто подал заявку. После
+          Объединение подтверждает только владелец. Удаление может подтвердить и другой хранитель. После
           удаления в журнале остаётся снимок — человека можно вернуть.
         </p>
       </div>
@@ -78,11 +78,12 @@ export default async function RequestsPage() {
                     {request.reason ? ` — «${request.reason}»` : ""}
                   </p>
                 </div>
-                <RequestActions
+                {request.kind === "person.merge" && user.role !== "owner" ?
+                  <span>Ждёт решения владельца</span> : <RequestActions
                   requestId={request.id}
                   kind={request.kind}
                   ownRequest={request.requestedById === user.id && user.role !== "owner"}
-                />
+                />}
               </li>
             );
           })}

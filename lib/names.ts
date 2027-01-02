@@ -25,6 +25,7 @@ export type PersonDTO = {
   deathDateText: string;
   isLiving: boolean | null;
   sourceNote: string;
+  lakName?: string;
   description: string;
   aliases: string[];
   claimedClanId: string | null;
@@ -61,6 +62,7 @@ export type PersonInput = {
   /** Не показывается в формах; при правке не меняется (undefined). Живой ли — видно по дате смерти. */
   isLiving?: boolean | null;
   sourceNote: string;
+  lakName?: string;
   description: string;
   aliases: string[];
   claimedClanId: string | null;
@@ -377,6 +379,7 @@ export function parsePersonInput(body: Record<string, unknown>): PersonInput {
     deathDateText: String(body.deathDateText ?? "").trim(),
     ...(isLiving !== undefined ? { isLiving } : {}),
     sourceNote: String(body.sourceNote ?? "").trim(),
+    lakName: body.lakName === undefined ? undefined : String(body.lakName).trim(),
     description,
     aliases: parseAliases(body.aliases),
     claimedClanId: claimedRaw || null,

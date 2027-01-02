@@ -16,6 +16,7 @@ export type PersonFormValue = {
   died: string;
   description: string;
   sourceNote: string;
+  lakName: string;
   aliases: string;
   claimedClanId: string;
 };
@@ -45,6 +46,7 @@ export function personToForm(person: PersonDTO): PersonFormValue {
     died: dateToText(person.deathYear, person.deathDateText),
     description: person.description ?? "",
     sourceNote: person.sourceNote,
+    lakName: person.lakName ?? "",
     aliases: person.aliases.join(", "),
     claimedClanId: person.claimedClanId ?? "",
   };
@@ -59,6 +61,7 @@ export const emptyPersonForm = (gender: Gender = "male"): PersonFormValue => ({
   died: "",
   description: "",
   sourceNote: "",
+  lakName: "",
   aliases: "",
   claimedClanId: "",
 });
@@ -78,6 +81,7 @@ export function formToInput(form: PersonFormValue, extra: Record<string, unknown
     deathDateText: died.text,
     description: form.description,
     sourceNote: form.sourceNote,
+    lakName: form.lakName,
     aliases: form.aliases,
     claimedClanId: form.claimedClanId,
     ...extra,

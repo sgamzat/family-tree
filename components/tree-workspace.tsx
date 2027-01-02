@@ -396,7 +396,8 @@ export function TreeWorkspace({
             + Рассказать, {family.person.gender === "male" ? "каким он был" : "какой она была"}
           </button>
         ) : null}
-        {family.person.aliases.length > 0 ? (
+        {family.person.lakName && <p className="text-sm text-[var(--muted)]">На лакском <span lang="lbe">{family.person.lakName}</span></p>}
+      {family.person.aliases.length > 0 ? (
           <p>Также: {family.person.aliases.join(", ")}</p>
         ) : null}
         {family.person.sourceNote ? <p>Источник: {family.person.sourceNote}</p> : null}

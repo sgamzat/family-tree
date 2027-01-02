@@ -57,6 +57,7 @@ export function PersonHeading({
           Вычисленный род появится, когда цепочка отцов дойдёт до родоначальника.
         </p>
       ) : null}
+      {person.lakName && <p className="text-sm text-[var(--muted)]">На лакском <span lang="lbe">{person.lakName}</span></p>}
       {person.aliases.length > 0 ? (
         <p className="text-sm text-[var(--muted)]">
           Также: {person.aliases.join(", ")}

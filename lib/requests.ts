@@ -11,7 +11,7 @@ import { deletePerson } from "@/lib/people";
 /**
  * Разрушающие действия — удаление человека и слияние дублей — ждут
  * подтверждения. Владелец действует сразу; остальные подают заявку, её
- * подтверждает владелец или хранитель, но не автор заявки.
+ * для объединения решает только владелец.
  */
 
 export type RequestKind = "person.delete" | "person.merge";
@@ -56,7 +56,9 @@ export async function createRequest(
   input: { kind: RequestKind; personId: string; keepId?: string | null; reason?: string },
 ) {
   const existing = await prisma.changeRequest.findFirst({
-    where: { personId: input.personId, status: "pending" },
+    where: { kind: input.kind, status: "pending", ...(input.kind === "person.merge" ?
+      { OR: [{ personId: input.personId, keepId: input.keepId },
+        { personId: input.keepId ?? "", keepId: input.personId }] } : { personId: input.personId }) },
   });
   if (existing) throw new HttpError("Заявка по этому человеку уже ждёт подтверждения", 409);
 
@@ -103,6 +105,9 @@ export async function decideRequest(
   if (!isKeeper(user.role)) throw new HttpError("Решает только хранитель", 403);
   const request = await prisma.changeRequest.findUnique({ where: { id: requestId } });
   if (!request) throw new HttpError("Заявка не найдена", 404);
+  if (request.kind === "person.merge" && user.role !== "owner") {
+    throw new HttpError("По объединению решает только владелец", 403);
+  }
   if (request.status !== "pending") throw new HttpError("Заявка уже решена", 409);
   if (request.requestedById === user.id && user.role !== "owner") {
     throw new HttpError("Свою заявку подтверждает другой хранитель или владелец", 403);

@@ -118,6 +118,7 @@ export function AccountMenu({
               Добавить человека
             </Link>
           ) : null}
+          {!keeper && <Link role="menuitem" href="/duplicates" className="account-item">Сообщить о дубле</Link>}
           {keeper ? (
             <>
               <p className="account-group">Хранителю</p>
