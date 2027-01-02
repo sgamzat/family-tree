@@ -129,6 +129,9 @@ export function AccountMenu({
               <Link role="menuitem" href="/admin/log" className="account-item">
                 Журнал изменений
               </Link>
+              <Link role="menuitem" href="/admin/quality" className="account-item">
+                Проверка древа
+              </Link>
               <Link role="menuitem" href="/duplicates" className="account-item">
                 Вероятные дубли
               </Link>
